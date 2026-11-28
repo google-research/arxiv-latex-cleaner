@@ -419,10 +419,29 @@ def _resize_and_copy_figures_if_referenced(
     }
     referenced.update(converted_eps.intersection(splits['figures']))
 
+    # Compare destinations with all existing project filenames, including
+    # uppercase suffixes and files that are copied as support files. Check
+    # case-insensitively for portability to case-insensitive filesystems.
+    occupied_names = {
+        filename.casefold()
+        for filename in splits.get('all', splits['figures'])
+    }
+
     for image_file in splits['figures']:
         if image_file not in referenced:
             continue
         convert_to_jpg = parameters.get('convert_png_to_jpg', False)
+        if (
+            convert_to_jpg
+            and image_file.lower().endswith('.png')
+            and (os.path.splitext(image_file)[0] + '.jpg').casefold()
+            in occupied_names
+        ):
+            logging.warning(
+                'Keeping PNG %s: JPEG destination already exists in project.',
+                image_file,
+            )
+            convert_to_jpg = False
         if (
             convert_to_jpg
             and image_file in graphicspath_figures
