@@ -60,6 +60,7 @@ from .tex_cleaning import (
     _merge_tex_files,
     strip_whitespace,
     _find_and_replace_patterns,
+    _freeze_today,
 )
 from .image_processing import (
     _convert_image_to_rgb,
@@ -177,6 +178,11 @@ def run_arxiv_cleaner(parameters):
       content = '\n'.join(tex_contents[tex_file])
       content = _find_and_replace_patterns(
           content, parameters.get('patterns_and_insertions', list())
+      )
+      content = _freeze_today(
+          content,
+          parameters.get('freeze_today'),
+          parameters.get('verbatim_environments', []),
       )
       tex_contents[tex_file] = content
       new_path = os.path.join(parameters['output_folder'], tex_file)

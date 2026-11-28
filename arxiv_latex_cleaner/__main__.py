@@ -102,6 +102,17 @@ PARSER.add_argument(
 )
 
 PARSER.add_argument(
+    "--freeze_today",
+    type=str,
+    default=None,
+    metavar="DATE",
+    help=(
+        "Set the LaTeX \\today macro at the start of the document to the "
+        "supplied fixed date (e.g. '28 November 2026')."
+    ),
+)
+
+PARSER.add_argument(
     "--merge_tex_files",
     action="store_true",
     help=(
