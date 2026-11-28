@@ -191,30 +191,49 @@ def _copy_file(filename, params):
       os.path.join(params['output_folder'], filename),
   )
 
-def _strip_tex_contents(lines, end_str):
-  """Removes everything after end_str."""
-  for i in range(len(lines)):
-    if end_str in lines[i]:
-      if '%' not in lines[i]:
-        return lines[: i + 1]
-      elif lines[i].index('%') > lines[i].index(end_str):
-        return lines[: i + 1]
+def _strip_tex_contents(lines, end_str, verbatim_environments=()):
+  """Remove lines after the first non-literal document-end marker."""
+  # Import here because tex_cleaning already uses helpers from this module.
+  from .tex_cleaning import VERBATIM_ENVIRONMENTS
+
+  environments = '|'.join(
+      regex.escape(name)
+      for name in [*VERBATIM_ENVIRONMENTS, *verbatim_environments, 'comment']
+  )
+  pattern = regex.compile(
+      r'\\begin\{(?P<environment>(?:' + environments + r')\*?)}'
+      r'[\s\S]*?\\end\{(?P=environment)}'
+      r'|\\verb\*?(?P<delimiter>[^\sA-Za-z])[^\r\n]*?(?P=delimiter)'
+      r'|\\url(?&url_braces)'
+      r'|%[^\r\n]*'
+      r'|(?P<end>' + regex.escape(end_str) + r')'
+      r'|\\(?:[A-Za-z@]+|[^\r\n])'
+      r'(?(DEFINE)(?P<url_braces>\{(?:[^{}]++|(?&url_braces))*\}))'
+  )
+  content = ''.join(lines)
+  for match in pattern.finditer(content):
+    if match.group('end') is not None:
+      # Preserve the original terminating line, including a trailing comment.
+      return lines[:content.count('\n', 0, match.end()) + 1]
   return lines
 
 
-def _read_file_content(filename):
+def _read_file_content(filename, verbatim_environments=()):
   with open(filename, 'r', encoding='utf-8') as fp:
-    lines = fp.readlines()
-    lines = _strip_tex_contents(lines, '\\end{document}')
-    return lines
+    return _strip_tex_contents(
+        fp.readlines(), r'\end{document}', verbatim_environments
+    )
+
 
 def _read_all_tex_contents(tex_files, parameters):
   contents = {}
   for fn in tex_files:
     contents[fn] = _read_file_content(
-        os.path.join(parameters['input_folder'], fn)
+        os.path.join(parameters['input_folder'], fn),
+        parameters.get('verbatim_environments', []),
     )
   return contents
+
 
 def _write_file_content(content, filename):
   _create_dir_if_not_exists(os.path.dirname(filename))
