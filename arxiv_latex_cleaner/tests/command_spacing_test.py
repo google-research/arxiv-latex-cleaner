@@ -110,6 +110,31 @@ class KeepTextCommandSpacingTest(unittest.TestCase):
     result = cleaner._remove_command(source, 'added', True)
     self.assertEqual(result, '\\caption{\n\tOld\n\tNew\n\tAfter\n}\n')
 
+  def test_command_with_space_before_argument(self):
+    source = r'A \todo {B} C'
+    self.assertEqual(cleaner._remove_command(source, 'todo'), 'A  C')
+    self.assertEqual(cleaner._remove_command(source, 'todo', True), 'A B C')
+
+  def test_command_with_newline_before_argument(self):
+    source = 'A \\todo\n  {B} C'
+    self.assertEqual(cleaner._remove_command(source, 'todo'), 'A  C')
+    self.assertEqual(cleaner._remove_command(source, 'todo', True), 'A B C')
+
+  def test_spaces_around_optional_argument(self):
+    source = r'A \todo [color=red] {B {C}} D'
+    self.assertEqual(cleaner._remove_command(source, 'todo'), 'A  D')
+    self.assertEqual(
+        cleaner._remove_command(source, 'todo', True), 'A B {C} D'
+    )
+
+  def test_option_with_braces_does_not_replace_mandatory_text(self):
+    source = r'A \todo [color={red}] {B} C'
+    self.assertEqual(cleaner._remove_command(source, 'todo', True), 'A B C')
+
+  def test_different_command_and_paragraph_are_not_consumed(self):
+    source = 'A \\todobox {B}\n\\todo\n\n{C}'
+    self.assertEqual(cleaner._remove_command(source, 'todo'), source)
+
   def test_end_to_end_cleaner_keeps_caption_valid(self):
     with tempfile.TemporaryDirectory() as temp:
       project = Path(temp) / 'paper'
