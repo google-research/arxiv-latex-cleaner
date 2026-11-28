@@ -91,15 +91,56 @@ def _remove_command(text, command, keep_text=False):
 
   return text
 
-def _remove_environment(text, environment):
-  """Removes '\\begin{environment}*\\end{environment}' from 'text'."""
-  # Need to escape '{', to not trigger fuzzy matching if `environment` starts
-  # with one of 'i', 'd', 's', or 'e'
-  return regex.sub(
-      r'\\begin\{' + environment + r'}[\s\S]*?\\end\{' + environment + r'}',
-      '',
-      text,
+def _remove_environment(text, environment, verbatim_environments=()):
+  """Remove complete environments of the specified literal name."""
+  escaped_name = regex.escape(environment)
+  literal_names = {
+      variant
+      for name in [*VERBATIM_ENVIRONMENTS, *verbatim_environments]
+      for variant in ((name,) if name.endswith('*') else (name, name + '*'))
+  }
+  # Literal environments, including comment, do not parse nested TeX.
+  single = environment == 'comment' or environment in literal_names
+  literals = '|'.join(
+      regex.escape(name) for name in sorted(literal_names - {environment})
   )
+  if single:
+    target = (
+        r'(?P<single>\\begin\{' + escaped_name + r'\}'
+        r'[\s\S]*?\\end\{' + escaped_name + r'\})'
+    )
+  else:
+    target = r'\\(?P<kind>begin|end)\s*\{' + escaped_name + r'\}'
+
+  pattern = regex.compile(
+      r'\\begin\{(?P<literal>(?:' + literals + r'))\}'
+      r'[\s\S]*?\\end\{(?P=literal)}'
+      r'|\\verb\*?(?P<delimiter>[^\sA-Za-z])[^\r\n]*?(?P=delimiter)'
+      r'|%[^\r\n]*'
+      r'|' + target
+      + r'|\\(?:[A-Za-z@]+|[^\r\n])'
+  )
+  ranges = []
+  depth = 0
+  for match in pattern.finditer(text):
+    if single:
+      if match.group('single') is not None:
+        ranges.append(match.span())
+      continue
+    kind = match.group('kind')
+    if kind == 'begin':
+      if depth == 0:
+        start = match.start()
+      depth += 1
+    elif kind == 'end' and depth:
+      depth -= 1
+      if depth == 0:
+        ranges.append((start, match.end()))
+
+  for start, end in reversed(ranges):
+    text = text[:start] + text[end:]
+  return text
+
 
 def _simplify_conditional_blocks(text, if_exceptions=None):
   r"""Simplify possibly nested conditional blocks from 'text'.
@@ -633,7 +674,9 @@ def _remove_comments_and_commands_to_delete(content, parameters):
   content = _remove_comments(
       ''.join(content), parameters.get('verbatim_environments', [])
   )
-  content = _remove_environment(content, 'comment')
+  content = _remove_environment(
+      content, 'comment', parameters.get('verbatim_environments', [])
+  )
   content = _simplify_conditional_blocks(
       content, parameters.get('if_exceptions', [])
   )
@@ -642,7 +685,9 @@ def _remove_comments_and_commands_to_delete(content, parameters):
         content, parameters.get('verbatim_environments', [])
     )
   for environment in parameters.get('environments_to_delete', []):
-    content = _remove_environment(content, environment)
+    content = _remove_environment(
+        content, environment, parameters.get('verbatim_environments', [])
+    )
   for command in parameters.get('commands_only_to_delete', []):
     content = _remove_command(content, command, True)
   for command in parameters.get('commands_to_delete', []):
