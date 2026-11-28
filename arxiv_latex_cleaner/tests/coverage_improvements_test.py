@@ -285,18 +285,25 @@ class ImageAndPdfProcessingTest(unittest.TestCase):
     self.assertTrue(any('Applied pattern 2' in m for m in logs.output))
 
   def test_resize_pdf_figure_handles_timeout(self):
-    fake_proc = mock.MagicMock()
-    fake_proc.communicate.side_effect = [
-        subprocess.TimeoutExpired(cmd=['gs'], timeout=1),
-        (b'partial out', b'partial err'),
-    ]
-    stdout_buf = io.StringIO()
-    with mock.patch.object(subprocess, 'Popen', return_value=fake_proc):
-      with mock.patch.object(sys, 'stdout', stdout_buf):
-        cleaner._resize_pdf_figure('fig.pdf', '/src', '/dst', 150, timeout=1)
-    fake_proc.kill.assert_called_once()
-    self.assertEqual(fake_proc.communicate.call_count, 2)
-    self.assertIn('partial out', stdout_buf.getvalue())
+    with tempfile.TemporaryDirectory() as tmp:
+      src = Path(tmp) / 'src'
+      dst = Path(tmp) / 'dst'
+      src.mkdir()
+      dst.mkdir()
+      original = b'%PDF-1.4 original'
+      (src / 'fig.pdf').write_bytes(original)
+      with mock.patch.object(
+          subprocess, 'run',
+          side_effect=subprocess.TimeoutExpired(cmd=['gs'], timeout=1),
+      ) as run:
+        with self.assertLogs(level='WARNING') as logs:
+          cleaner._resize_pdf_figure(
+              'fig.pdf', str(src), str(dst), 150, timeout=1
+          )
+      run.assert_called_once()
+      self.assertEqual(run.call_args.kwargs['timeout'], 1)
+      self.assertTrue(any('copying original' in msg for msg in logs.output))
+      self.assertEqual((dst / 'fig.pdf').read_bytes(), original)
 
 
 class FileHandlingAndMergeEdgeCasesTest(unittest.TestCase):
