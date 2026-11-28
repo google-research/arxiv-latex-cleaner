@@ -135,6 +135,40 @@ class KeepTextCommandSpacingTest(unittest.TestCase):
     source = 'A \\todobox {B}\n\\todo\n\n{C}'
     self.assertEqual(cleaner._remove_command(source, 'todo'), source)
 
+  def test_escaped_closing_brace_is_not_argument_end(self):
+    source = r'A \todo{B \} C} D'
+    self.assertEqual(cleaner._remove_command(source, 'todo'), 'A  D')
+    self.assertEqual(
+        cleaner._remove_command(source, 'todo', True), r'A B \} C D'
+    )
+
+  def test_escaped_opening_brace_does_not_require_a_matching_brace(self):
+    source = r'A \todo{B \{ C} D'
+    self.assertEqual(cleaner._remove_command(source, 'todo'), 'A  D')
+    self.assertEqual(
+        cleaner._remove_command(source, 'todo', True), r'A B \{ C D'
+    )
+
+  def test_nested_group_with_escaped_braces(self):
+    source = r'A \todo{\textbf{B \} C} \{ D} E'
+    self.assertEqual(cleaner._remove_command(source, 'todo'), 'A  E')
+    self.assertEqual(
+        cleaner._remove_command(source, 'todo', True),
+        r'A \textbf{B \} C} \{ D E',
+    )
+
+  def test_double_backslash_does_not_escape_closing_group(self):
+    source = r'A \todo{B\\} C'
+    self.assertEqual(cleaner._remove_command(source, 'todo'), 'A  C')
+    self.assertEqual(
+        cleaner._remove_command(source, 'todo', True), r'A B\\ C'
+    )
+
+  def test_unclosed_group_with_literal_closing_brace_is_preserved(self):
+    source = r'A \todo{B \} C'
+    self.assertEqual(cleaner._remove_command(source, 'todo'), source)
+    self.assertEqual(cleaner._remove_command(source, 'todo', True), source)
+
   def test_end_to_end_cleaner_keeps_caption_valid(self):
     with tempfile.TemporaryDirectory() as temp:
       project = Path(temp) / 'paper'

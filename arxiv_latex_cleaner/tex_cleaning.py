@@ -39,7 +39,9 @@ def _remove_command(text, command, keep_text=False):
       r'\\'
       + regex.escape(command)
       + rf'(?:{gap}\[(?:.*?)\])*{gap}'
-      + r'\{((?:[^{}]+|\{(?1)\})*)\}(?:\[(?:.*?)\])*'
+      # A backslash consumes the following control symbol, so escaped
+      # braces do not change group depth. Unescaped braces still recurse.
+      + r'\{((?:\\[\s\S]|[^{}\\]++|\{(?1)\})*)\}(?:\[(?:.*?)\])*'
   )
 
   # Loops in case of nested commands that need to retain text, e.g.,
