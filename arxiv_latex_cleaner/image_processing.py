@@ -119,6 +119,11 @@ def _resize_and_copy_figure(
               tuple(int(x * float(image_size) / max(im.size)) for x in im.size),
               Image.Resampling.LANCZOS,
           )
+        else:
+          # No resizing is necessary: avoid a lossy JPEG re-encode or
+          # dropping PNG/JPEG metadata when saving an unchanged image.
+          shutil.copy(src_path, os.path.join(destination_folder, filename))
+          return filename
         if ext in ('.jpg', '.jpeg'):
           im.save(
               os.path.join(destination_folder, filename), 'JPEG', quality=90
