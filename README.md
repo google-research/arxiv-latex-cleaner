@@ -163,6 +163,21 @@ Replacements run **before** `\includegraphics` scanning so all referenced
 figures are copied to the cleaned output. See
 [cleaner_config.yaml](cleaner_config.yaml) for a full example.
 
+### Freeze the document date
+
+Pass an explicit date in your preferred format to prevent the standard
+`\today` macro from changing when arXiv recompiles the source:
+
+```sh
+arxiv_latex_cleaner paper --freeze_today "28 November 2026"
+```
+
+The cleaner adds a document-start hook that sets `\today` to the supplied
+LaTeX text. This covers ordinary uses such as `\date{\today}` and body
+text without changing verbatim examples. It does not change dates already
+expanded in the preamble or override later user/package redefinitions.
+Without the option, the source is unchanged by this feature.
+
 ## Usage
 
 ```text
@@ -171,7 +186,7 @@ usage: arxiv_latex_cleaner@v1.1.1 [-h] [--resize_images] [--im_size IM_SIZE]
                                    [--pdf_im_resolution PDF_IM_RESOLUTION]
                                    [--images_allowlist IMAGES_ALLOWLIST]
                                    [--keep_bib] [--keep_agent_files]
-                                   [--merge_tex_files]
+                                   [--merge_tex_files] [--freeze_today DATE]
                                    [--commands_to_delete COMMANDS_TO_DELETE [COMMANDS_TO_DELETE ...]]
                                    [--commands_only_to_delete COMMANDS_ONLY_TO_DELETE [COMMANDS_ONLY_TO_DELETE ...]]
                                    [--environments_to_delete ENVIRONMENTS_TO_DELETE [ENVIRONMENTS_TO_DELETE ...]]

@@ -515,6 +515,31 @@ def _remove_comments(text, verbatim_environments=()):
   pieces.append(_remove_comments_from_lines(text[position:], position > 0))
   return ''.join(pieces)
 
+def _freeze_today(content, date, verbatim_environments=()):
+  r"""Set \today at the start of the document without rewriting macro uses."""
+  if date is None:
+    return content
+
+  environments = list(VERBATIM_ENVIRONMENTS) + list(verbatim_environments)
+  protected = list(_find_verbatim_environments(content, environments))
+  # Match complete control sequences so an escaped backslash does not look
+  # like the beginning of a command. Skip inline verbatim commands too.
+  tokens = regex.compile(
+      r'\\verb\*?(?P<delimiter>[^\sA-Za-z]).*?(?P=delimiter)'
+      r'|\\begin\s*\{document\}|\\(?:[A-Za-z@]+|[^\n])'
+  )
+  for match in tokens.finditer(content):
+    if not regex.fullmatch(r'\\begin\s*\{document\}', match[0]):
+      continue
+    if _is_commented_out(content, match.start()) or any(
+        env.start() <= match.start() < env.end() for env in protected
+    ):
+      continue
+    hook = r'\AtBeginDocument{\renewcommand{\today}{' + date + '}}\n'
+    return content[:match.start()] + hook + content[match.start():]
+  return content
+
+
 def _remove_comments_and_commands_to_delete(content, parameters):
   """Erases all LaTeX comments in the content, and writes it."""
   content = _remove_comments(
