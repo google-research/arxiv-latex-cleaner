@@ -151,80 +151,55 @@ def _update_image_references(
   if old_filename == new_filename:
     return  # No change needed
 
-  old_base = os.path.splitext(old_filename)[0]
-  new_base = os.path.splitext(new_filename)[0]
-
+  old_base, old_extension = posixpath.splitext(old_filename)
+  new_base, new_extension = posixpath.splitext(new_filename)
   logging.info('Updating LaTeX references: %s -> %s', old_filename, new_filename)
 
-  for tex_file in tex_contents_dict:
-    # Handle both string and list content.
-    if isinstance(tex_contents_dict[tex_file], list):
-      content = ''.join(tex_contents_dict[tex_file])
-    else:
-      content = tex_contents_dict[tex_file]
-
-    content_changed = False
-
-    # Pattern 1: Direct filename with full extension, handling comments/newlines.
-    pattern1 = (
-        r'(\{(?:%\s*\n\s*)?[^}]*?)'
-        + regex.escape(old_filename)
-        + r'((?:%\s*\n\s*)?[^}]*?\})'
+  for tex_file, source in tex_contents_dict.items():
+    content = ''.join(source) if isinstance(source, list) else source
+    # Match complete filename arguments, not substrings of other paths or
+    # longer filenames. Preserve supported parent-relative references.
+    paths = {old_base: new_base}
+    source_dir = posixpath.dirname(tex_file) or '.'
+    relative = posixpath.relpath(old_base, source_dir)
+    if relative.startswith('../'):
+      paths[relative] = posixpath.relpath(new_base, source_dir)
+    alternatives = '|'.join(
+        regex.escape(path) for path in sorted(paths, key=len, reverse=True)
     )
-    replacement1 = r'\1' + new_filename + r'\2'
-
-    new_content = regex.sub(
-        pattern1, replacement1, content, flags=regex.IGNORECASE | regex.DOTALL
+    pattern = regex.compile(
+        r'(?P<leading>\{[\s%]*)(?P<quote>"?)'
+        r'(?P<dot>\./)?(?P<base>' + alternatives + r')'
+        r'(?:(?P<split>%[ \t]*\r?\n[ \t]*)?'
+        + regex.escape(old_extension) + r')?'
+        r'(?P=quote)(?P<trailing>[\s%]*\})',
+        regex.IGNORECASE,
     )
-    if new_content != content:
-      content = new_content
-      content_changed = True
-      logging.info('Applied pattern 1 (full filename) in %s', tex_file)
-    else:
-      # Pattern 2: Base filename without extension, handling comments/newlines.
-      # Only apply if Pattern 1 didn't match to avoid double replacements.
-      pattern2 = (
-          r'(\{(?:%\s*\n\s*)?[^}]*?)'
-          + regex.escape(old_base)
-          + r'((?:%\s*\n\s*)?[^}]*?\})'
+    paths_by_case = {key.casefold(): value for key, value in paths.items()}
+
+    def replace_reference(match):
+      base = paths_by_case[match.group('base').casefold()]
+      return (
+          match.group('leading')
+          + match.group('quote')
+          + (match.group('dot') or '')
+          + base
+          + (match.group('split') or '')
+          + new_extension
+          + match.group('quote')
+          + match.group('trailing')
       )
-      replacement2 = r'\1' + new_base + r'.jpg\2'
 
-      new_content = regex.sub(
-          pattern2, replacement2, content, flags=regex.IGNORECASE | regex.DOTALL
+    updated = pattern.sub(replace_reference, content)
+    if updated != content:
+      tex_contents_dict[tex_file] = (
+          updated.splitlines(keepends=True) if isinstance(source, list)
+          else updated
       )
-      if new_content != content:
-        content = new_content
-        content_changed = True
-        logging.info('Applied pattern 2 (base filename) in %s', tex_file)
-      else:
-        # Pattern 3: Extension split across lines with comments (e.g. name%\n.png).
-        pattern3 = (
-            r'(\{[^}]*?)'
-            + regex.escape(old_base)
-            + r'(%\s*\n\s*)(\.png)([^}]*?\})'
-        )
-        replacement3 = r'\1' + new_base + r'\2.jpg\4'
-
-        new_content = regex.sub(
-            pattern3,
-            replacement3,
-            content,
-            flags=regex.IGNORECASE | regex.DOTALL,
-        )
-        if new_content != content:
-          content = new_content
-          content_changed = True
-          logging.info('Applied pattern 3 (split extension) in %s', tex_file)
-
-    if content_changed:
-      if isinstance(tex_contents_dict[tex_file], list):
-        tex_contents_dict[tex_file] = content.split('\n')
-      else:
-        tex_contents_dict[tex_file] = content
       logging.info('Updated references in %s', tex_file)
 
   return tex_contents_dict
+
 
 def _resize_pdf_figure(
     filename, origin_folder, destination_folder, resolution, timeout=10

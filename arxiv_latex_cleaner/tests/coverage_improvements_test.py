@@ -272,7 +272,7 @@ class ImageAndPdfProcessingTest(unittest.TestCase):
     )
     self.assertEqual(contents['main.tex'], '\\includegraphics{fig.png}\n')
 
-    # Extensionless reference (Pattern 2) with list-format content + logging
+    # Extensionless reference with list-format content + logging
     list_contents = {
         'main.tex': ['\\begin{figure}\n', '\\includegraphics{images/fig}\n']
     }
@@ -282,7 +282,7 @@ class ImageAndPdfProcessingTest(unittest.TestCase):
       )
     self.assertIsInstance(updated['main.tex'], list)
     self.assertIn('images/fig.jpg', '\n'.join(updated['main.tex']))
-    self.assertTrue(any('Applied pattern 2' in m for m in logs.output))
+    self.assertTrue(any('Updated references' in m for m in logs.output))
 
   def test_resize_pdf_figure_handles_timeout(self):
     with tempfile.TemporaryDirectory() as tmp:
