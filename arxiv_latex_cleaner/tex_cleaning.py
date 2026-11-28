@@ -32,22 +32,15 @@ def _remove_command(text, command, keep_text=False):
   Regex `base_pattern` used to match balanced parentheses taken from:
   https://stackoverflow.com/questions/546433/regular-expression-to-match-balanced-parentheses/35271017#35271017
   """
+  # Allow ordinary whitespace between the command and its arguments, but
+  # do not consume a blank line (which introduces a TeX paragraph).
+  gap = r'[ \t]*(?:\r?\n[ \t]*)?'
   base_pattern = (
       r'\\'
       + regex.escape(command)
-      + r'(?:\[(?:.*?)\])*\{((?:[^{}]+|\{(?1)\})*)\}(?:\[(?:.*?)\])*'
+      + rf'(?:{gap}\[(?:.*?)\])*{gap}'
+      + r'\{((?:[^{}]+|\{(?1)\})*)\}(?:\[(?:.*?)\])*'
   )
-
-  def extract_text_inside_curly_braces(text):
-    """Extract text inside of {} from command string"""
-    pattern = r'\{((?:[^{}]|(?R))*)\}'
-
-    match = regex.search(pattern, text)
-
-    if match:
-      return match.group(1)
-    else:
-      return ''
 
   # Loops in case of nested commands that need to retain text, e.g.,
   # \red{hello \red{world}}.
@@ -62,8 +55,7 @@ def _remove_command(text, command, keep_text=False):
       if not keep_text:
         new_substring = ''
       else:
-        temp_substring = text[match.span()[0] : match.span()[1]]
-        new_substring = extract_text_inside_curly_braces(temp_substring)
+        new_substring = match.group(1)
 
       if keep_text:
         # A command on its own line may wrap text with newlines inside its
