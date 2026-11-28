@@ -181,7 +181,7 @@ Without the option, the source is unchanged by this feature.
 ## Usage
 
 ```text
-usage: arxiv_latex_cleaner@v1.1.1 [-h] [--resize_images] [--im_size IM_SIZE]
+usage: arxiv_latex_cleaner@v1.2.0 [-h] [--resize_images] [--im_size IM_SIZE]
                                    [--compress_pdf]
                                    [--pdf_im_resolution PDF_IM_RESOLUTION]
                                    [--images_allowlist IMAGES_ALLOWLIST]
@@ -227,6 +227,9 @@ options:
                         files (e.g. CLAUDE.md, AGENTS.md, GEMINI.md, .cursor/,
                         .github/copilot-instructions.md). By default these are
                         removed so they do not leak into the arXiv source.
+  --freeze_today DATE   Set the LaTeX \today macro at the start of the
+                        document to the supplied fixed date (e.g. '28 November
+                        2026').
   --merge_tex_files     Merge the TeX files into a single file, by recursively
                         replacing the \input and \include commands in the root
                         TeX files with the contents of the files they
