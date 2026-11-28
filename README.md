@@ -111,6 +111,8 @@ arXiv enforces a 50 MB submission limit. To help stay under it, the cleaner:
     their source files are retained at their original paths. Dynamic paths
     assembled with macros are not resolved.
 *   Removes unused images (not referenced in any kept `.tex` file).
+    Referenced EPS figures and their existing `*-eps-converted-to.pdf`
+    companions are preserved; the cleaner does not generate EPS conversions.
     Literal project-relative `\graphicspath` declarations are considered
     across the kept sources, including quoted figure names and omitted
     extensions. To avoid breaking indirect or ambiguous filename references,

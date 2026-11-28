@@ -115,6 +115,7 @@ def run_arxiv_cleaner(parameters):
           r'\.jpg$',
           r'\.jpeg$',
           r'\.pdf$',
+          r'\.eps$',
       ],
   })
 

@@ -409,6 +409,16 @@ def _resize_and_copy_figures_if_referenced(
         )
         referenced.update(graphicspath_figures)
 
+    # pdfLaTeX may use a PDF generated from an EPS figure by epstopdf.
+    # Preserve existing conversions alongside their referenced EPS source,
+    # rather than requiring conversion or shell escape on the submission host.
+    converted_eps = {
+        os.path.splitext(name)[0] + '-eps-converted-to.pdf'
+        for name in referenced
+        if name.lower().endswith('.eps')
+    }
+    referenced.update(converted_eps.intersection(splits['figures']))
+
     for image_file in splits['figures']:
         if image_file not in referenced:
             continue
