@@ -178,6 +178,27 @@ text without changing verbatim examples. It does not change dates already
 expanded in the preamble or override later user/package redefinitions.
 Without the option, the source is unchanged by this feature.
 
+### Preserve a frozen minted cache
+
+Compile the paper first with the minted version used by your arXiv TeX Live
+environment. For minted v2, prepare its finalized cache (see the package's
+`finalizecache` option); for minted v3, compile normally to populate the cache.
+
+Then pass the existing cache directory relative to the project root:
+
+```sh
+arxiv_latex_cleaner paper --freeze_minted_cache _minted
+```
+
+For minted v2, the directory is often `_minted-main` instead. The cleaner
+copies generated `.pygtex`, `.pygstyle`, and `.minted` files from the specified
+directory, and sets `frozencache` and `cachedir` on explicit standalone
+minted package declarations. It does not generate or validate cache contents,
+and does not support indirect package loading through class files or a shared
+multi-package declaration. Keep code snippets, external code files and the
+minted version compatible with the prepared cache. Review the cleaned source
+and test compilation before submission.
+
 ## Usage
 
 ```text
@@ -187,6 +208,7 @@ usage: arxiv_latex_cleaner@v1.1.1 [-h] [--resize_images] [--im_size IM_SIZE]
                                    [--images_allowlist IMAGES_ALLOWLIST]
                                    [--keep_bib] [--keep_agent_files]
                                    [--merge_tex_files] [--freeze_today DATE]
+                                   [--freeze_minted_cache CACHE_DIR]
                                    [--commands_to_delete COMMANDS_TO_DELETE [COMMANDS_TO_DELETE ...]]
                                    [--commands_only_to_delete COMMANDS_ONLY_TO_DELETE [COMMANDS_ONLY_TO_DELETE ...]]
                                    [--environments_to_delete ENVIRONMENTS_TO_DELETE [ENVIRONMENTS_TO_DELETE ...]]

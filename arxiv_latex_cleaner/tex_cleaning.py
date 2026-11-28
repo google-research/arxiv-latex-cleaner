@@ -540,6 +540,54 @@ def _freeze_today(content, date, verbatim_environments=()):
   return content
 
 
+def _freeze_minted_cache(content, cache_dir, verbatim_environments=()):
+  """Enable frozen caching in explicit standalone minted package declarations."""
+  protected = list(_find_verbatim_environments(
+      content, list(VERBATIM_ENVIRONMENTS) + list(verbatim_environments)
+  ))
+  pattern = regex.compile(
+      r'\\verb\*?(?P<delimiter>[^\sA-Za-z]).*?(?P=delimiter)'
+      r'|(?<!\\)\\(?P<command>usepackage|RequirePackage)\s*'
+      r'(?:\[(?P<options>(?:[^\[\]{}]|\{(?:[^{}]|(?&brace))*\})*)\])?'
+      r'\s*\{\s*minted\s*\}'
+      r'(?(DEFINE)(?P<brace>\{(?:[^{}]|(?&brace))*\}))'
+  )
+  count = 0
+
+  def replace(match):
+    nonlocal count
+    if (
+        match.group('command') is None
+        or _is_commented_out(content, match.start())
+        or any(env.start() <= match.start() < env.end() for env in protected)
+    ):
+      return match[0]
+    options = match.group('options') or ''
+    # Split only at top-level commas, preserving values such as {a,b}.
+    parts = []
+    start = depth = 0
+    for token in regex.finditer(r'\\.|[{},]', options):
+      if token[0] == '{':
+        depth += 1
+      elif token[0] == '}':
+        depth -= 1
+      elif token[0] == ',' and depth == 0:
+        parts.append(options[start:token.start()])
+        start = token.end()
+    parts.append(options[start:])
+    parts = [
+        part.strip() for part in parts
+        if part.strip() and part.split('=', 1)[0].strip() not in
+        {'finalizecache', 'frozencache', 'cachedir', 'cache'}
+    ]
+    parts.extend(['frozencache', f'cachedir={cache_dir}'])
+    count += 1
+    return '\\' + match.group('command') + '[' + ','.join(parts) + ']{minted}'
+
+  result = pattern.sub(replace, content)
+  return result, count
+
+
 def _remove_comments_and_commands_to_delete(content, parameters):
   """Erases all LaTeX comments in the content, and writes it."""
   content = _remove_comments(

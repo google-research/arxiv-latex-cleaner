@@ -155,6 +155,32 @@ def _list_all_files(in_folder, ignore_dirs=None):
   ]
   return _remove_pattern(to_consider, ignore_dirs)
 
+def _find_minted_cache_files(input_folder, cache_dir):
+  """Return a safe project-relative directory and its existing cache files."""
+  directory = pathlib.PurePosixPath(cache_dir)
+  if not directory.parts or any(
+      not regex.fullmatch(r'[A-Za-z0-9_-][A-Za-z0-9_.-]*', part)
+      for part in directory.parts
+  ):
+    raise ValueError('Minted cache must be a project-relative directory.')
+  root = pathlib.Path(input_folder).resolve()
+  cache_path = root.joinpath(*directory.parts)
+  resolved_cache_path = cache_path.resolve()
+  if not resolved_cache_path.is_relative_to(root):
+    raise ValueError('Minted cache must be inside the input project.')
+  files = []
+  for file in cache_path.rglob('*'):
+    if (
+        file.is_file()
+        and file.suffix in {'.minted', '.pygtex', '.pygstyle'}
+        and file.resolve().is_relative_to(resolved_cache_path)
+    ):
+      files.append(file.relative_to(root).as_posix())
+  if not files:
+    raise ValueError(f'No generated minted cache files found in {cache_dir}.')
+  return directory.as_posix(), sorted(files)
+
+
 def _copy_file(filename, params):
   _create_dir_if_not_exists(
       os.path.join(params['output_folder'], os.path.dirname(filename))

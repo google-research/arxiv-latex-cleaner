@@ -113,6 +113,16 @@ PARSER.add_argument(
 )
 
 PARSER.add_argument(
+    "--freeze_minted_cache",
+    metavar="CACHE_DIR",
+    default=None,
+    help=(
+        "Enable minted's frozen cache and retain its pre-generated files "
+        "from a project-relative cache directory."
+    ),
+)
+
+PARSER.add_argument(
     "--merge_tex_files",
     action="store_true",
     help=(
