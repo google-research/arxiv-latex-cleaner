@@ -101,7 +101,9 @@ def _remove_environment(text, environment):
       text,
   )
 
-def _simplify_conditional_blocks(text, if_exceptions=None):
+def _simplify_conditional_blocks(
+    text, if_exceptions=None, verbatim_environments=()
+):
   r"""Simplify possibly nested conditional blocks from 'text'.
 
   For example, `\iffalse TEST1\else TEST2\fi` is simplified to `TEST2`,
@@ -234,9 +236,44 @@ def _simplify_conditional_blocks(text, if_exceptions=None):
 
     toplevel_tree = ConditionNode(NodeKind.TOPLEVEL)
     tree = toplevel_tree
-    p = regex.compile(r'(?!(?<=\\newif\s*))\\if([a-zA-Z]*)|\\else(?![a-zA-Z])|\\fi(?![a-zA-Z])')
-    for m in p.finditer(text):
-      match = m.group()
+    environments = '|'.join(
+        regex.escape(name)
+        for name in [*VERBATIM_ENVIRONMENTS, *verbatim_environments]
+    )
+    # Consume complete literal examples, comments and escaped control
+    # symbols before looking for conditional control sequences.
+    p = regex.compile(
+        r'\\begin\{(?P<literal>(?:' + environments + r')\*?)}'
+        r'[\s\S]*?\\end\{(?P=literal)}'
+        r'|\\verb\*?(?P<delimiter>[^\sA-Za-z])[^\r\n]*?(?P=delimiter)'
+        r'|%[^\r\n]*'
+        r'|(?P<conditional>(?!(?<=\\newif\s*))\\if[a-zA-Z]*'
+        r'|\\else(?![a-zA-Z])|\\fi(?![a-zA-Z]))'
+        r'|\\(?:[A-Za-z@]+|[^\r\n])'
+    )
+    def inside_skipped_branch(node):
+      while node.parent is not None:
+        if (
+            node.kind == NodeKind.IFFALSE and node.else_token is None
+            or node.kind == NodeKind.IFTRUE and node.else_token is not None
+        ):
+          return True
+        node = node.parent
+      return False
+
+    position = 0
+    while (m := p.search(text, position)) is not None:
+      position = m.end()
+      match = m.group('conditional')
+      if match is None:
+        # TeX does not execute verbatim commands in a skipped branch. In
+        # that context, inspect the contained conditional tokens instead.
+        if (
+            (m.group('literal') is not None or m.group('delimiter') is not None)
+            and inside_skipped_branch(tree)
+        ):
+          position = m.start() + 1
+        continue
 
       if match == r'\iffalse':
         subtree = ConditionNode(
@@ -635,7 +672,8 @@ def _remove_comments_and_commands_to_delete(content, parameters):
   )
   content = _remove_environment(content, 'comment')
   content = _simplify_conditional_blocks(
-      content, parameters.get('if_exceptions', [])
+      content, parameters.get('if_exceptions', []),
+      parameters.get('verbatim_environments', []),
   )
   if parameters.get('accept_trackchanges', False):
     content = _accept_trackchanges(
