@@ -222,7 +222,7 @@ expand custom aliases.
 ## Usage
 
 ```text
-usage: arxiv_latex_cleaner@v1.3.0 [-h] [--resize_images] [--im_size IM_SIZE]
+usage: arxiv_latex_cleaner@v1.4.0 [-h] [--resize_images] [--im_size IM_SIZE]
                                    [--compress_pdf]
                                    [--pdf_im_resolution PDF_IM_RESOLUTION]
                                    [--images_allowlist IMAGES_ALLOWLIST]
@@ -277,6 +277,9 @@ options:
                         Enable minted's frozen cache and retain its pre-
                         generated files from a project-relative cache
                         directory.
+  --accept_trackchanges
+                        Accept TrackChanges edits (\note, \remove, \add,
+                        \annote, \change).
   --merge_tex_files     Merge the TeX files into a single file, by recursively
                         replacing the \input and \include commands in the root
                         TeX files with the contents of the files they
