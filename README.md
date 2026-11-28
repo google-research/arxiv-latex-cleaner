@@ -107,6 +107,9 @@ arXiv enforces a 50 MB submission limit. To help stay under it, the cleaner:
 
 *   Removes unused `.tex` files (files not in the root and not included by any
     other `.tex` file).
+    Literal import-package references (including nested `\subimport`) and
+    their source files are retained at their original paths. Dynamic paths
+    assembled with macros are not resolved.
 *   Removes unused images (not referenced in any kept `.tex` file).
 *   Optionally resizes images to `--im_size` pixels (longest side), with
     per-file overrides via `--images_allowlist`.
