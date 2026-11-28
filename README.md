@@ -158,7 +158,9 @@ To avoid uploading `tikzpicture` source code or raw simulation data,
 ### Custom regex replacements with named capture groups
 
 To revert custom LaTeX macros back to plain LaTeX on submission, add regex
-replacement rules to `cleaner_config.yaml`:
+replacement rules to `cleaner_config.yaml`. Rules are applied in order, with
+each rule replacing non-overlapping matches once. Inserted text is not
+reprocessed by the same rule:
 
 ```yaml
 {
