@@ -118,6 +118,8 @@ arXiv enforces a 50 MB submission limit. To help stay under it, the cleaner:
     extensions. To avoid breaking indirect or ambiguous filename references,
     such PNG figures retain their original format even with
     `--convert_png_to_jpg`. Dynamic LaTeX search paths are not evaluated.
+    PNG conversion also preserves the original format if its JPEG destination
+    conflicts with an existing project filename.
 *   Optionally resizes images to `--im_size` pixels (longest side), with
     per-file overrides via `--images_allowlist`.
 *   Optionally compresses `.pdf` figures using Ghostscript (Linux and macOS
