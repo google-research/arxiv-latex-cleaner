@@ -20,6 +20,7 @@ import os
 import posixpath
 import shutil
 import subprocess
+import tempfile
 
 from PIL import Image
 import regex
@@ -231,32 +232,45 @@ def _resize_pdf_figure(
   """Resizes a PDF figure using Ghostscript."""
   input_file = os.path.abspath(os.path.join(origin_folder, filename))
   output_file = os.path.abspath(os.path.join(destination_folder, filename))
-  escaped_output_file = output_file.replace('%', '%%')
-  command = [
-      'gs',
-      '-sDEVICE=pdfwrite',
-      '-dCompatibilityLevel=1.4',
-      '-dSAFER',
-      '-dNOPAUSE',
-      '-dQUIET',
-      '-dBATCH',
-      '-dDownsampleColorImages=true',
-      f'-dColorImageResolution={int(resolution)}',
-      '-dColorImageDownsampleThreshold=1.0',
-      '-dAutoRotatePages=/None',
-      f'-sOutputFile={escaped_output_file}',
-      '-f',
-      input_file,
-  ]
-  process = subprocess.Popen(command, stdout=subprocess.PIPE)
-
+  # Write to a staging directory on the destination filesystem. A failed
+  # compression must never publish a partial PDF to the cleaned archive.
   try:
-    process.communicate(timeout=timeout)
-  except subprocess.TimeoutExpired:
-    process.kill()
-    outs, errs = process.communicate()
-    print('Output: ', outs)
-    print('Errors: ', errs)
+    with tempfile.TemporaryDirectory(
+        prefix='.pdf-compress-', dir=os.path.dirname(output_file)
+    ) as staging:
+      staged_pdf = os.path.join(staging, 'figure.pdf')
+      escaped_output_file = staged_pdf.replace('%', '%%')
+      command = [
+          'gs',
+          '-sDEVICE=pdfwrite',
+          '-dCompatibilityLevel=1.4',
+          '-dSAFER',
+          '-dNOPAUSE',
+          '-dQUIET',
+          '-dBATCH',
+          '-dDownsampleColorImages=true',
+          f'-dColorImageResolution={int(resolution)}',
+          '-dColorImageDownsampleThreshold=1.0',
+          '-dAutoRotatePages=/None',
+          f'-sOutputFile={escaped_output_file}',
+          '-f',
+          input_file,
+      ]
+      subprocess.run(
+          command, check=True, timeout=timeout,
+          stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+      )
+      with open(staged_pdf, 'rb') as pdf:
+        if pdf.read(5) != b'%PDF-':
+          raise OSError('Ghostscript did not produce a PDF')
+      os.replace(staged_pdf, output_file)
+  except (OSError, subprocess.SubprocessError) as exc:
+    logging.warning(
+        'PDF compression failed for %s (%s); copying original.',
+        filename, exc,
+    )
+    shutil.copy(input_file, output_file)
+
 
 def _find_parent_relative_figures(figures, tex_contents, tex_files):
   """Resolve ../figure references relative to their source TeX files.

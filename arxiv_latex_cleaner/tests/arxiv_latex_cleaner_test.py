@@ -1214,32 +1214,62 @@ class UnitTests(parameterized.TestCase):
   def test_resize_pdf_figure_argv_no_injection(
       self, origin_folder, destination_folder, filename, resolution
   ):
-    with mock.patch.object(subprocess, 'Popen', autospec=True) as mock_popen:
-      arxiv_latex_cleaner._resize_pdf_figure(
-          filename, origin_folder, destination_folder, resolution
+    with tempfile.TemporaryDirectory() as tmp_dir:
+      origin_folder = os.path.join(tmp_dir, origin_folder)
+      destination_folder = os.path.join(tmp_dir, destination_folder)
+      expected_input = os.path.abspath(os.path.join(origin_folder, filename))
+      expected_output = os.path.abspath(
+          os.path.join(destination_folder, filename)
       )
+      os.makedirs(os.path.dirname(expected_input), exist_ok=True)
+      os.makedirs(os.path.dirname(expected_output), exist_ok=True)
+      with open(expected_input, 'wb') as original:
+        original.write(b'%PDF-1.4 original')
 
-    expected_input = os.path.abspath(os.path.join(origin_folder, filename))
-    expected_output = os.path.abspath(
-        os.path.join(destination_folder, filename)
-    ).replace('%', '%%')
-    expected_command = [
-        'gs',
-        '-sDEVICE=pdfwrite',
-        '-dCompatibilityLevel=1.4',
-        '-dSAFER',
-        '-dNOPAUSE',
-        '-dQUIET',
-        '-dBATCH',
-        '-dDownsampleColorImages=true',
-        f'-dColorImageResolution={int(resolution)}',
-        '-dColorImageDownsampleThreshold=1.0',
-        '-dAutoRotatePages=/None',
-        f'-sOutputFile={expected_output}',
-        '-f',
-        expected_input,
-    ]
-    mock_popen.assert_called_once_with(expected_command, stdout=subprocess.PIPE)
+      def fake_run(command, **kwargs):
+        output_arg = next(
+            arg for arg in command if arg.startswith('-sOutputFile=')
+        )
+        staged_output = output_arg.split('=', 1)[1].replace('%%', '%')
+        self.assertEqual(
+            os.path.dirname(os.path.dirname(staged_output)),
+            os.path.dirname(expected_output),
+        )
+        self.assertEqual(
+            output_arg, '-sOutputFile=' + staged_output.replace('%', '%%')
+        )
+        expected_command = [
+            'gs',
+            '-sDEVICE=pdfwrite',
+            '-dCompatibilityLevel=1.4',
+            '-dSAFER',
+            '-dNOPAUSE',
+            '-dQUIET',
+            '-dBATCH',
+            '-dDownsampleColorImages=true',
+            f'-dColorImageResolution={int(resolution)}',
+            '-dColorImageDownsampleThreshold=1.0',
+            '-dAutoRotatePages=/None',
+            output_arg,
+            '-f',
+            expected_input,
+        ]
+        self.assertEqual(command, expected_command)
+        self.assertEqual(kwargs, {
+            'check': True, 'timeout': 10,
+            'stdout': subprocess.PIPE, 'stderr': subprocess.PIPE,
+        })
+        with open(staged_output, 'wb') as output:
+          output.write(b'%PDF-1.4 compressed')
+        return subprocess.CompletedProcess(command, 0)
+
+      with mock.patch.object(subprocess, 'run', side_effect=fake_run) as run:
+        arxiv_latex_cleaner._resize_pdf_figure(
+            filename, origin_folder, destination_folder, resolution
+        )
+      run.assert_called_once()
+      with open(expected_output, 'rb') as output:
+        self.assertEqual(output.read(), b'%PDF-1.4 compressed')
 
 
 class PdfCompressionTests(unittest.TestCase):
