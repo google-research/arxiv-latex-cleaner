@@ -275,7 +275,7 @@ def _search_reference(filename, contents, strict=False):
   if strict:
     # regex pattern for strict=True for path/to/img.ext:
     # \{[\s%]*path/to/img\.ext[\s%]*\}
-    filename_regex = filename.replace('.', r'\.')
+    filename_regex = regex.escape(filename)
   else:
     filename_path = pathlib.Path(filename)
 
@@ -413,7 +413,8 @@ def _keep_only_referenced_tex(contents, splits):
     for fn in old_referenced:
       for fn2 in old_referenced:
         if regex.search(
-            r'(' + os.path.splitext(fn)[0] + r'[.}])', '\n'.join(contents[fn2])
+            regex.escape(os.path.splitext(fn)[0]) + r'[.}]',
+            '\n'.join(contents[fn2]),
         ):
           referenced.add(fn)
 
