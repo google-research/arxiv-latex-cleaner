@@ -40,6 +40,7 @@ from .file_ops import (
     _search_reference,
     _keep_only_referenced,
     _keep_only_referenced_tex,
+    _find_imported_tex_files,
     _add_root_tex_files,
     _split_all_files,
     _create_out_folder,
@@ -173,6 +174,9 @@ def run_arxiv_cleaner(parameters):
 
     if parameters.get('merge_tex_files', False):
       full_contents = {fn: '\n'.join(tex_contents[fn]) for fn in tex_contents}
+      imported_files = _find_imported_tex_files(
+          full_contents, splits['tex_in_root']
+      )
       merged_files = set()
       for tex_file in splits['tex_in_root']:
         logging.info('Merging referenced TeX files into file %s.', tex_file)
@@ -180,7 +184,8 @@ def run_arxiv_cleaner(parameters):
             tex_file, full_contents, merged_files
         ).split('\n')
       splits['tex_to_copy'] = [
-          fn for fn in splits['tex_to_copy'] if fn not in merged_files
+          fn for fn in splits['tex_to_copy']
+          if fn not in merged_files or fn in imported_files
       ]
 
     for tex_file in splits['tex_to_copy']:

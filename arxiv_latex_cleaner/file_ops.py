@@ -16,6 +16,7 @@
 
 import os
 import pathlib
+import posixpath
 import shutil
 
 import regex
@@ -318,15 +319,97 @@ def _keep_only_referenced(filenames, contents, strict=False):
       if _search_reference(fn, contents, strict) is not None
   ]
 
+def _find_imported_tex_files(contents, root_files):
+  r"""Find literal import-package references and dependencies in their context.
+
+  An \import directory is relative to the project root, while \subimport
+  extends the active import directory. Keep the source files at their original
+  paths; macro-generated paths are not resolved.
+  """
+  gap = r'(?:\s|%[^\n]*\n)*'
+  imports = (
+      r'(?P<import>import|subimport|inputfrom|subinputfrom|'
+      r'includefrom|subincludefrom)'
+  )
+  pattern = regex.compile(
+      rf'\\{imports}{gap}\{{(?P<directory>[^{{}}]*)\}}{gap}'
+      r'\{(?P<file>[^{}]+)\}'
+      rf'|\\(?:input|include){gap}\{{(?P<ordinary>[^{{}}]+)\}}'
+      r'|\\(?:[A-Za-z@]+|[^\n])'
+  )
+
+  def normalize(prefix, name):
+    name = name.strip()
+    if '\\' in name or ':' in name or posixpath.isabs(name):
+      return None
+    path = posixpath.normpath(posixpath.join(prefix, name))
+    if path == '..' or path.startswith('../'):
+      return None
+    return '' if path == '.' else path
+
+  def resolve(prefix, name):
+    path = normalize(prefix, name)
+    if path is None:
+      return None
+    for candidate in (path, path + '.tex'):
+      if candidate in contents:
+        return candidate
+    return None
+
+  # Restrict traversal contexts to known directories. This also prevents
+  # unbounded path growth through recursive subimport commands.
+  directories = {''}
+  for filename in contents:
+    directories.update(
+        str(parent) for parent in pathlib.PurePosixPath(filename).parents
+        if str(parent) != '.'
+    )
+
+  pending = [(filename, '', False) for filename in root_files]
+  visited = set()
+  imported = set()
+  while pending:
+    filename, prefix, in_import = pending.pop()
+    state = (filename, prefix, in_import)
+    if state in visited:
+      continue
+    visited.add(state)
+    source = contents[filename]
+    if not isinstance(source, str):
+      source = '\n'.join(source)
+    for match in pattern.finditer(source):
+      if match.group('import'):
+        base = prefix if match.group('import').startswith('sub') else ''
+        directory = normalize(base, match.group('directory'))
+        if directory is None:
+          continue
+        target = resolve(directory, match.group('file'))
+        if target is not None:
+          imported.add(target)
+          if directory in directories:
+            pending.append((target, directory, True))
+      elif match.group('ordinary'):
+        # An ordinary input inside an import may use the active prefix or
+        # the project root. Conservatively preserve both existing candidates.
+        for base in {prefix, ''}:
+          target = resolve(base, match.group('ordinary'))
+          if target is not None:
+            if in_import:
+              imported.add(target)
+            pending.append((target, prefix, in_import))
+  return imported
+
+
 def _keep_only_referenced_tex(contents, splits):
   """Returns the filenames referenced from the tex files themselves.
 
   It needs various iterations in case one file is referenced from an
   unreferenced file.
   """
+  imported = _find_imported_tex_files(contents, splits['tex_in_root'])
   old_referenced = set(splits['tex_in_root'] + splits['tex_not_in_root'])
   while True:
-    referenced = set(splits['tex_in_root'])
+    referenced = set(splits['tex_in_root']) | imported
     for fn in old_referenced:
       for fn2 in old_referenced:
         if regex.search(
