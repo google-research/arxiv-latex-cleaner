@@ -202,7 +202,7 @@ and test compilation before submission.
 ## Usage
 
 ```text
-usage: arxiv_latex_cleaner@v1.2.0 [-h] [--resize_images] [--im_size IM_SIZE]
+usage: arxiv_latex_cleaner@v1.3.0 [-h] [--resize_images] [--im_size IM_SIZE]
                                    [--compress_pdf]
                                    [--pdf_im_resolution PDF_IM_RESOLUTION]
                                    [--images_allowlist IMAGES_ALLOWLIST]
@@ -252,6 +252,10 @@ options:
   --freeze_today DATE   Set the LaTeX \today macro at the start of the
                         document to the supplied fixed date (e.g. '28 November
                         2026').
+  --freeze_minted_cache CACHE_DIR
+                        Enable minted's frozen cache and retain its pre-
+                        generated files from a project-relative cache
+                        directory.
   --merge_tex_files     Merge the TeX files into a single file, by recursively
                         replacing the \input and \include commands in the root
                         TeX files with the contents of the files they
