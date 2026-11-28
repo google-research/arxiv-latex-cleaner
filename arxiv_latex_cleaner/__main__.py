@@ -166,6 +166,15 @@ PARSER.add_argument(
 )
 
 PARSER.add_argument(
+    "--accept_trackchanges",
+    action="store_true",
+    help=(
+        "Accept edits from the TrackChanges package: retain additions and "
+        "replacement text, and remove annotations and deleted text."
+    ),
+)
+
+PARSER.add_argument(
     "--environments_to_delete",
     nargs="+",
     default=[],

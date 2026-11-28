@@ -199,6 +199,23 @@ multi-package declaration. Keep code snippets, external code files and the
 minted version compatible with the prepared cache. Review the cleaned source
 and test compilation before submission.
 
+### Accept TrackChanges edits
+
+For papers using the TrackChanges package, run:
+
+```sh
+arxiv_latex_cleaner paper --accept_trackchanges
+```
+
+This removes `\note` and `\remove` together with their arguments, retains
+the text in `\add` and `\annote`, and keeps the replacement text in
+`\change{old}{new}`. Optional editor labels are discarded. Nested edits are
+processed, and verbatim examples are preserved.
+
+Enable this option only for papers using these TrackChanges commands; it
+does not remove package declarations or editor definitions, and does not
+expand custom aliases.
+
 ## Usage
 
 ```text
@@ -209,6 +226,7 @@ usage: arxiv_latex_cleaner@v1.3.0 [-h] [--resize_images] [--im_size IM_SIZE]
                                    [--keep_bib] [--keep_agent_files]
                                    [--merge_tex_files] [--freeze_today DATE]
                                    [--freeze_minted_cache CACHE_DIR]
+                                   [--accept_trackchanges]
                                    [--commands_to_delete COMMANDS_TO_DELETE [COMMANDS_TO_DELETE ...]]
                                    [--commands_only_to_delete COMMANDS_ONLY_TO_DELETE [COMMANDS_ONLY_TO_DELETE ...]]
                                    [--environments_to_delete ENVIRONMENTS_TO_DELETE [ENVIRONMENTS_TO_DELETE ...]]

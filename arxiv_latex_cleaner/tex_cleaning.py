@@ -580,6 +580,54 @@ def _freeze_minted_cache(content, cache_dir, verbatim_environments=()):
   return result, count
 
 
+def _accept_trackchanges(content, verbatim_environments=()):
+  """Accept literal TrackChanges edits, leaving code examples unchanged."""
+  environments = list(VERBATIM_ENVIRONMENTS) + list(verbatim_environments)
+  gap = r'[ \t]*(?:\r?\n[ \t]*)?'
+  pattern = regex.compile(
+      r'\\verb\*?(?P<delimiter>[^\sA-Za-z]).*?(?P=delimiter)'
+      r'|\\(?:(?P<two>annote|change)|(?P<one>note|add|remove))'
+      rf'{gap}(?:\[(?:[^\[\]{{}}\\]|\\[\s\S]|(?&brace))*\]{gap})?'
+      r'(?P<first>(?&brace))'
+      rf'(?(two){gap}(?P<second>(?&brace)))'
+      r'|\\(?:[A-Za-z@]+|[^\n])'
+      r'(?(DEFINE)(?P<brace>\{(?:\\[\s\S]|[^{}\\]++|(?&brace))*\}))'
+  )
+
+  while True:
+    protected = list(_find_verbatim_environments(content, environments))
+
+    def replace(match):
+      command = match.group('one') or match.group('two')
+      if (
+          command is None
+          or _is_commented_out(content, match.start())
+          or any(env.start() <= match.start() < env.end() for env in protected)
+      ):
+        return match[0]
+
+      before = content[:match.start()]
+      after = content[match.end():]
+      starts_line = regex.search(r'(?:^|\n)[ \t]*$', before)
+      ends_line = regex.match(r'[ \t]*\n', after)
+      if command in ('note', 'remove'):
+        # Avoid introducing an empty paragraph when removing a whole line.
+        return '%' if starts_line and ends_line else ''
+
+      retained = match.group('second' if command == 'change' else 'first')[1:-1]
+      if starts_line:
+        retained = regex.sub(r'^\n[ \t]*', '', retained, count=1)
+      if ends_line:
+        retained = regex.sub(r'\n[ \t]*$', '', retained)
+      return retained
+
+    # Nested edits in retained arguments are accepted on subsequent passes.
+    cleaned = pattern.sub(replace, content)
+    if cleaned == content:
+      return cleaned
+    content = cleaned
+
+
 def _remove_comments_and_commands_to_delete(content, parameters):
   """Erases all LaTeX comments in the content, and writes it."""
   content = _remove_comments(
@@ -589,6 +637,10 @@ def _remove_comments_and_commands_to_delete(content, parameters):
   content = _simplify_conditional_blocks(
       content, parameters.get('if_exceptions', [])
   )
+  if parameters.get('accept_trackchanges', False):
+    content = _accept_trackchanges(
+        content, parameters.get('verbatim_environments', [])
+    )
   for environment in parameters.get('environments_to_delete', []):
     content = _remove_environment(content, environment)
   for command in parameters.get('commands_only_to_delete', []):
