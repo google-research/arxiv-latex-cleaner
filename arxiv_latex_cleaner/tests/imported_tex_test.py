@@ -41,6 +41,63 @@ class ImportedTexTest(unittest.TestCase):
         cleaner_main.parse_arguments([str(self.root), *args])
     )
 
+  def test_unbraced_input_without_extension_is_retained(self):
+    self._write('main.tex', '\\input sections/part\n')
+    self._write('sections/part.tex', 'Part')
+    self._write('other/part.tex', 'Unused')
+    self._run()
+    self.assertTrue((self.output / 'sections/part.tex').is_file())
+    self.assertFalse((self.output / 'other/part.tex').exists())
+    self.assertIn(
+        '\\input sections/part', (self.output / 'main.tex').read_text()
+    )
+
+  def test_unbraced_input_chain_with_relative_prefix(self):
+    self._write('main.tex', '\\input ./sections/part\n')
+    self._write('sections/part.tex', '\\input sections/nested/details\n')
+    self._write('sections/nested/details.tex', 'Details')
+    self._run()
+    self.assertTrue((self.output / 'sections/part.tex').is_file())
+    self.assertTrue((self.output / 'sections/nested/details.tex').is_file())
+
+  def test_unbraced_input_in_import_context(self):
+    self._write('main.tex', r'\import{sections/}{part}')
+    self._write('sections/part.tex', '\\input details\n')
+    self._write('sections/details.tex', 'Details')
+    self._write('other/details.tex', 'Unused')
+    self._run()
+    self.assertTrue((self.output / 'sections/details.tex').is_file())
+    self.assertFalse((self.output / 'other/details.tex').exists())
+
+  def test_merge_retains_source_still_used_by_unbraced_input(self):
+    self._write(
+        'main.tex',
+        '\\input{sections/part}\n\\input sections/part\n',
+    )
+    self._write('sections/part.tex', 'Part\n')
+    self._run('--merge_tex_files')
+    output = (self.output / 'main.tex').read_text()
+    self.assertIn('Part', output)
+    self.assertIn('\\input sections/part', output)
+    self.assertTrue((self.output / 'sections/part.tex').is_file())
+
+  def test_merge_retains_dependencies_of_unbraced_input(self):
+    self._write(
+        'main.tex',
+        '\\input{sections/details}\n\\input sections/part\n',
+    )
+    self._write('sections/part.tex', '\\input{sections/details}\n')
+    self._write('sections/details.tex', 'Details\n')
+    self._run('--merge_tex_files')
+    self.assertTrue((self.output / 'sections/part.tex').is_file())
+    self.assertTrue((self.output / 'sections/details.tex').is_file())
+
+  def test_input_like_control_word_does_not_reference_file(self):
+    self._write('main.tex', '\\inputsections/unused\n')
+    self._write('sections/unused.tex', 'Unused')
+    self._run()
+    self.assertFalse((self.output / 'sections/unused.tex').exists())
+
   def test_import_and_nested_subimport(self):
     self._write('main.tex', r'\import{sections/}{part.tex}')
     self._write('sections/part.tex', r'\subimport{appendix/}{details}')

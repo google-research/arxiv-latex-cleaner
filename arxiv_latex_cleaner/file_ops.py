@@ -320,11 +320,12 @@ def _keep_only_referenced(filenames, contents, strict=False):
   ]
 
 def _find_imported_tex_files(contents, root_files):
-  r"""Find literal import-package references and dependencies in their context.
+  r"""Find source dependencies that must survive ordinary TeX merging.
 
   An \import directory is relative to the project root, while \subimport
-  extends the active import directory. Keep the source files at their original
-  paths; macro-generated paths are not resolved.
+  extends the active import directory. Also retain literal unbraced \input
+  references, which ordinary braced-input matching and merging do not handle.
+  Keep these source files at their original paths; do not resolve macros.
   """
   gap = r'(?:\s|%[^\n]*\n)*'
   imports = (
@@ -335,6 +336,7 @@ def _find_imported_tex_files(contents, root_files):
       rf'\\{imports}{gap}\{{(?P<directory>[^{{}}]*)\}}{gap}'
       r'\{(?P<file>[^{}]+)\}'
       rf'|\\(?:input|include){gap}\{{(?P<ordinary>[^{{}}]+)\}}'
+      r'|\\input\s+(?P<unbraced>[A-Za-z0-9_./+-]+)(?=\s|$)'
       r'|\\(?:[A-Za-z@]+|[^\n])'
   )
 
@@ -388,15 +390,18 @@ def _find_imported_tex_files(contents, root_files):
           imported.add(target)
           if directory in directories:
             pending.append((target, directory, True))
-      elif match.group('ordinary'):
+      elif match.group('ordinary') or match.group('unbraced'):
         # An ordinary input inside an import may use the active prefix or
         # the project root. Conservatively preserve both existing candidates.
+        # Unbraced input also remains a file dependency after merging.
+        name = match.group('ordinary') or match.group('unbraced')
+        keep_dependency = in_import or match.group('unbraced') is not None
         for base in {prefix, ''}:
-          target = resolve(base, match.group('ordinary'))
+          target = resolve(base, name)
           if target is not None:
-            if in_import:
+            if keep_dependency:
               imported.add(target)
-            pending.append((target, prefix, in_import))
+            pending.append((target, prefix, keep_dependency))
   return imported
 
 
