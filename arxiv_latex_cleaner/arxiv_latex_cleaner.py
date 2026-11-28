@@ -30,6 +30,7 @@ from .file_ops import (
     _remove_pattern,
     _list_all_files,
     _copy_file,
+    _find_minted_cache_files,
     _strip_tex_contents,
     _read_file_content,
     _read_all_tex_contents,
@@ -61,6 +62,7 @@ from .tex_cleaning import (
     strip_whitespace,
     _find_and_replace_patterns,
     _freeze_today,
+    _freeze_minted_cache,
 )
 from .image_processing import (
     _convert_image_to_rgb,
@@ -130,6 +132,14 @@ def run_arxiv_cleaner(parameters):
       shutil.unpack_archive(parameters['input_folder'], tempdir)
       parameters['input_folder'] = tempdir
 
+    minted_cache_dir = parameters.get('freeze_minted_cache')
+    minted_cache_files = []
+    minted_declarations = 0
+    if minted_cache_dir is not None:
+      minted_cache_dir, minted_cache_files = _find_minted_cache_files(
+          parameters['input_folder'], minted_cache_dir
+      )
+
     splits = _split_all_files(parameters)
 
     logging.info('Reading all tex files')
@@ -184,6 +194,12 @@ def run_arxiv_cleaner(parameters):
           parameters.get('freeze_today'),
           parameters.get('verbatim_environments', []),
       )
+      if minted_cache_dir is not None:
+        content, count = _freeze_minted_cache(
+            content, minted_cache_dir,
+            parameters.get('verbatim_environments', []),
+        )
+        minted_declarations += count
       tex_contents[tex_file] = content
       new_path = os.path.join(parameters['output_folder'], tex_file)
       logging.info('Writing modified contents to %s.', new_path)
@@ -191,6 +207,14 @@ def run_arxiv_cleaner(parameters):
           content,
           new_path,
       )
+
+    if minted_cache_dir is not None:
+      if not minted_declarations:
+        raise ValueError(
+            'No standalone minted package declaration found in kept TeX files.'
+        )
+      for cache_file in minted_cache_files:
+        _copy_file(cache_file, parameters)
 
     full_content = '\n'.join(
         ''.join(tex_contents[fn]) for fn in splits['tex_to_copy']
