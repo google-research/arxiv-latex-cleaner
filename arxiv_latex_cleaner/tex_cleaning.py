@@ -682,9 +682,11 @@ def _replace_includesvg(content, svg_inkscape_files):
     svg_filename = os.path.basename(svg_path)
 
     # search in svg_inkscape split if pdf_tex file is available
-    matching_pdf_tex_files = _keep_pattern(
-        svg_inkscape_files, ['/' + svg_filename + '-tex.pdf_tex']
-    )
+    overlay_name = svg_filename + '-tex.pdf_tex'
+    matching_pdf_tex_files = [
+        filename for filename in svg_inkscape_files
+        if os.path.basename(filename) == overlay_name
+    ]
     if len(matching_pdf_tex_files) == 1:
       options = '' if matchobj.group(1) is None else matchobj.group(1)
       res = f'\\includeinkscape{options}{{{matching_pdf_tex_files[0]}}}'
