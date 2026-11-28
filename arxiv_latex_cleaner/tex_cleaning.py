@@ -696,7 +696,9 @@ def _replace_includesvg(content, svg_inkscape_files):
 
   return content
 
-def _merge_tex_files(filename, tex_contents, merged_files=None):
+def _merge_tex_files(
+    filename, tex_contents, merged_files=None, verbatim_environments=()
+):
   """Returns the contents of 'filename' with the referenced files merged in.
 
   Replaces the '\\input{*}' and '\\include{*}' commands with the contents of
@@ -710,9 +712,27 @@ def _merge_tex_files(filename, tex_contents, merged_files=None):
   if merged_files is None:
     merged_files = set()
 
+  environments = '|'.join(
+      regex.escape(name)
+      for name in [*VERBATIM_ENVIRONMENTS, *verbatim_environments]
+  )
+  # Consume literal environments, inline verbatim, comments and escaped
+  # control symbols before considering actual input/include commands.
+  pattern = regex.compile(
+      r'\\begin\{(?P<environment>(?:' + environments + r')\*?)}'
+      r'[\s\S]*?\\end\{(?P=environment)}'
+      r'|\\verb\*?(?P<delimiter>[^\sA-Za-z])[^\r\n]*?(?P=delimiter)'
+      r'|%[^\r\n]*'
+      r'|\\(?P<command>input|include)[\s%]*'
+      r'\{[\s%]*(?P<filename>[^\s%}]+)[\s%]*\}'
+      r'|\\(?:[A-Za-z@]+|[^\r\n])'
+  )
+
   def merge_file(filename, open_files):
     def replace_reference(match):
-      input_filename = match.group(2)
+      input_filename = match.group('filename')
+      if input_filename is None:
+        return match.group(0)
       if input_filename.startswith('.' + os.sep):
         input_filename = input_filename[2:]
       if input_filename not in tex_contents:
@@ -727,17 +747,13 @@ def _merge_tex_files(filename, tex_contents, merged_files=None):
       # file, as it is only valid there and would end up in the middle of the
       # merged output.
       merged_content = merged_content.removeprefix('\ufeff')
-      if match.group(1) == 'include':
+      if match.group('command') == 'include':
         # '\include' implies a '\clearpage' before and after the file
         # contents.
         merged_content = '\\clearpage{}\n' + merged_content + '\\clearpage{}\n'
       return merged_content
 
-    return regex.sub(
-        r'\\(input|include)[\s%]*\{[\s%]*([^\s%}]+)[\s%]*\}',
-        replace_reference,
-        tex_contents[filename],
-    )
+    return pattern.sub(replace_reference, tex_contents[filename])
 
   return merge_file(filename, {filename})
 

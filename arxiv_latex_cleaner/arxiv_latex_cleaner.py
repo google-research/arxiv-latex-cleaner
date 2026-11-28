@@ -182,7 +182,8 @@ def run_arxiv_cleaner(parameters):
       for tex_file in splits['tex_in_root']:
         logging.info('Merging referenced TeX files into file %s.', tex_file)
         tex_contents[tex_file] = _merge_tex_files(
-            tex_file, full_contents, merged_files
+            tex_file, full_contents, merged_files,
+            parameters.get('verbatim_environments', []),
         ).split('\n')
       splits['tex_to_copy'] = [
           fn for fn in splits['tex_to_copy']
