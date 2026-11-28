@@ -90,6 +90,51 @@ class ReferencedAuxiliaryFilesTest(unittest.TestCase):
     self.assertTrue((self.output / 'format/myclass.cls').is_file())
     self.assertTrue((self.output / 'format/localpkg.sty').is_file())
 
+  def test_transitive_local_package_dependencies_are_preserved(self):
+    self._create_file('styles/outer.sty', r'\RequirePackage{styles/middle}')
+    self._create_file('styles/middle.sty', r'\RequirePackage{styles/inner}')
+    self._create_file('styles/inner.sty')
+    self._create_file('styles/unused.sty')
+    self._run_cleaner(r'\usepackage{styles/outer}')
+    for name in ('outer', 'middle', 'inner'):
+      self.assertTrue((self.output / f'styles/{name}.sty').is_file(), name)
+    self.assertFalse((self.output / 'styles/unused.sty').exists())
+
+  def test_local_class_can_load_another_local_class(self):
+    self._create_file('format/outer.cls', r'\LoadClass{format/base}')
+    self._create_file('format/base.cls', r'\RequirePackage{styles/helper}')
+    self._create_file('styles/helper.sty')
+    self._run_cleaner(r'\documentclass{format/outer}')
+    for name in ('format/outer.cls', 'format/base.cls', 'styles/helper.sty'):
+      self.assertTrue((self.output / name).is_file(), name)
+
+  def test_root_support_file_dependencies_are_preserved(self):
+    self._create_file('local.sty', r'\RequirePackage{styles/helper}')
+    self._create_file('styles/helper.sty')
+    self._run_cleaner(r'\usepackage{local}')
+    self.assertTrue((self.output / 'styles/helper.sty').is_file())
+
+  def test_dependency_cycles_and_comments(self):
+    self._create_file(
+        'styles/first.sty',
+        '\\RequirePackage{styles/second}\n% \\RequirePackage{styles/ignored}\n',
+    )
+    self._create_file('styles/second.sty', r'\RequirePackage{styles/first}')
+    self._create_file('styles/ignored.sty')
+    self._create_file('styles/unrelated.sty')
+    self._run_cleaner(r'\usepackage{styles/first}')
+    self.assertTrue((self.output / 'styles/second.sty').is_file())
+    self.assertFalse((self.output / 'styles/ignored.sty').exists())
+    self.assertFalse((self.output / 'styles/unrelated.sty').exists())
+
+  def test_transitive_bib_dependency_respects_keep_bib(self):
+    self._create_file('styles/local.sty', r'\addbibresource{refs/refs.bib}')
+    self._create_file('refs/refs.bib')
+    self._run_cleaner(r'\usepackage{styles/local}', keep_bib=False)
+    self.assertFalse((self.output / 'refs/refs.bib').exists())
+    self._run_cleaner(r'\usepackage{styles/local}', keep_bib=True)
+    self.assertTrue((self.output / 'refs/refs.bib').is_file())
+
   def test_bib_files_respect_keep_bib(self):
     self._create_file('refs/references.bib')
     source = r'\bibliography{refs/references}'

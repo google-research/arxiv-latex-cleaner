@@ -259,7 +259,27 @@ def _referenced_latex_support_files(contents):
   return referenced
 
 def _copy_only_referenced_non_tex_not_in_root(parameters, contents, splits):
+  # Import lazily because tex_cleaning itself imports file_ops.
+  from .tex_cleaning import _remove_comments
+
   referenced_support_files = _referenced_latex_support_files(contents)
+  nested_files = set(splits['non_tex_not_in_root'])
+  root_files = set(splits['non_tex_in_root'])
+  # Root support files are copied unconditionally. Follow local package/class
+  # dependencies from those files and from directly referenced nested files.
+  pending = list(root_files | (referenced_support_files & nested_files))
+  visited = set()
+  while pending:
+    filename = pending.pop()
+    if filename in visited or not filename.endswith(('.sty', '.cls')):
+      continue
+    visited.add(filename)
+    path = pathlib.Path(parameters['input_folder']) / filename
+    source = path.read_text(encoding='utf-8', errors='replace')
+    dependencies = _referenced_latex_support_files(_remove_comments(source))
+    referenced_support_files.update(dependencies)
+    pending.extend((dependencies & nested_files) - visited)
+
   for fn in splits['non_tex_not_in_root']:
     if (
         fn in referenced_support_files
