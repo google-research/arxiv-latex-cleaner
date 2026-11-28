@@ -392,49 +392,47 @@ def _find_unescaped_percent(text):
       return match
   return None
 
-def _remove_comments_inline(text):
-  """Removes the comments from the string 'text' and ignores % inside \\url{}."""
-  auto_ignore_pattern = r'(%\s*auto-ignore).*'
-  if regex.search(auto_ignore_pattern, text):
-    return regex.sub(auto_ignore_pattern, r'\1', text)
+# Recognize inline literal commands before ordinary control sequences and
+# comments. Consuming escaped control symbols prevents e.g. \\verb (a line
+# break followed by "verb") from being mistaken for an inline code command.
+_INLINE_LITERAL_TOKENS = (
+    r'(?P<verb>\\verb\*?(?P<delimiter>[^\sA-Za-z])[^\r\n]*?(?P=delimiter))'
+    r'|(?P<url>\\url(?&url_braces))'
+    r'|(?P<comment>%[^\r\n]*)'
+    r'|\\(?:[A-Za-z@]+|[^\r\n])'
+    r'(?(DEFINE)(?P<url_braces>\{(?:[^{}]++|(?&url_braces))*\}))'
+)
+_INLINE_LITERAL_PATTERN = regex.compile(_INLINE_LITERAL_TOKENS)
 
-  # Preserve TeX/BibTeX magic directives such as '% !BIB program = biber' or
-  # '% !TeX program = pdflatex'.
+
+def _remove_comments_inline(text):
+  r"""Remove comments while preserving literal text inside \url and \verb."""
+  # Preserve TeX/BibTeX magic directives.
   if regex.match(r'^\s*%\s*!(?:BIB|TeX)\b', text, flags=regex.IGNORECASE):
     return text
 
-  if text.lstrip().startswith('%'):
-    return ''
+  last_url_end = None
+  for match in _INLINE_LITERAL_PATTERN.finditer(text):
+    if match.group('url') is not None:
+      last_url_end = match.end()
+    if match.group('comment') is None:
+      continue
+    # An auto-ignore marker inside literal text is not a comment directive.
+    directive = regex.search(r'%\s*auto-ignore', match[0])
+    if directive:
+      return text[:match.start() + directive.end()] + text[match.end():]
+    if not text[:match.start()].strip():
+      return ''
+    # Retain the existing handling of comments immediately after a URL.
+    if (
+        last_url_end is not None
+        and not text[last_url_end:match.start()].strip()
+    ):
+      return text[:last_url_end] + '\n'
+    return text[:match.start() + 1] + '\n'
 
-  url_pattern = r'\\url\{(?>[^{}]|(?R))*\}'
+  return text if text.endswith(('\n', '\\n')) else text + '\n'
 
-  def remove_comments(segment):
-    """Check if a segment of text contains a comment and remove it."""
-    if segment.lstrip().startswith('%'):
-      return '', True
-    match = _find_unescaped_percent(segment)
-    if match is not None:
-      return segment[: match.end()] + '\n', True
-    return segment, False
-
-  # split the text into segments based on \url{} tags
-  segments = regex.split(f'({url_pattern})', text)
-
-  for i in range(len(segments)):
-    # only process segments that are not part of a \url{} tag
-    if not regex.match(url_pattern, segments[i]):
-      segments[i], match = remove_comments(segments[i])
-      if match:
-        # remove all segments after the first inline comment
-        segments = segments[: i + 1]
-        break
-
-  final_text = ''.join(segments)
-  return (
-      final_text
-      if final_text.endswith('\n') or final_text.endswith('\\n')
-      else final_text + '\n'
-  )
 
 def _remove_comments_from_lines(text, continues_line=False):
   """Removes the comments from every line of 'text'.
@@ -462,35 +460,26 @@ def _remove_comments_from_lines(text, continues_line=False):
   return ''.join(cleaned)
 
 def _is_commented_out(text, position):
-  """Says whether 'position' in 'text' comes after an unescaped % on its line."""
+  """Says whether position comes after a real comment on its line."""
   line_start = text.rfind('\n', 0, position) + 1
-  return _find_unescaped_percent(text[line_start:position]) is not None
-
-def _find_verbatim_environments(text, environments):
-  """Yields a match per verbatim environment in 'text'.
-
-  A \\begin behind a % is commented out, TeX never enters the environment
-  there, so it does not count.
-  """
-  names = '|'.join(regex.escape(name) for name in environments)
-  pattern = regex.compile(
-      r'\\begin\{((?:' + names + r')\*?)}[\s\S]*?\\end\{\1}'
+  return any(
+      match.group('comment') is not None
+      for match in _INLINE_LITERAL_PATTERN.finditer(text[line_start:position])
   )
 
-  position = 0
-  while True:
-    match = pattern.search(text, position)
-    if match is None:
-      return
-    if _is_commented_out(text, match.start()):
-      # The rest of that line is commented out too, so carry on below it.
-      line_end = text.find('\n', match.start())
-      if line_end < 0:
-        return
-      position = line_end + 1
-    else:
+
+def _find_verbatim_environments(text, environments):
+  """Yield real verbatim environments, skipping comments and inline literals."""
+  names = '|'.join(regex.escape(name) for name in environments)
+  pattern = regex.compile(
+      r'(?P<environment>\\begin\{(?P<env_name>(?:'
+      + names + r')\*?)}[\s\S]*?\\end\{(?P=env_name)})|'
+      + _INLINE_LITERAL_TOKENS
+  )
+  for match in pattern.finditer(text):
+    if match.group('environment') is not None:
       yield match
-      position = match.end()
+
 
 def _remove_comments(text, verbatim_environments=()):
   """Removes the comments from 'text', leaving verbatim environments alone."""
