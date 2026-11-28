@@ -20,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from unittest import mock
 
 from absl.testing import parameterized
@@ -452,6 +453,52 @@ class CliEndToEndTest(unittest.TestCase):
     self.assertIn('arxiv_latex_cleaner@', result.stdout)
     self.assertIn('--merge_tex_files', result.stdout)
     self.assertIn('--keep_agent_files', result.stdout)
+
+  def test_invalid_input_preserves_existing_output(self):
+    for invalid in ('missing', 'plain-file', 'invalid-zip', 'invalid-tex'):
+      with self.subTest(invalid=invalid), tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp) / ('paper.zip' if invalid == 'invalid-zip' else 'paper')
+        if invalid in ('plain-file', 'invalid-zip'):
+          src.write_bytes(b'not an archive or directory')
+        elif invalid == 'invalid-tex':
+          src.mkdir()
+          (src / 'main.tex').write_bytes(b'\xff')
+        output = Path(str(src).removesuffix('.zip') + '_arXiv')
+        output.mkdir()
+        sentinel = output / 'previous.tex'
+        sentinel.write_bytes(b'previous cleaned source')
+        result = subprocess.run(
+            [sys.executable, '-m', 'arxiv_latex_cleaner', str(src)],
+            capture_output=True, text=True, check=False, timeout=15,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(sentinel.read_bytes(), b'previous cleaned source')
+
+  def test_missing_input_does_not_create_output(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      src = Path(tmp) / 'paper'
+      result = subprocess.run(
+          [sys.executable, '-m', 'arxiv_latex_cleaner', str(src)],
+          capture_output=True, text=True, check=False, timeout=15,
+      )
+      self.assertNotEqual(result.returncode, 0)
+      self.assertFalse(Path(str(src) + '_arXiv').exists())
+
+  def test_valid_zip_refreshes_output_next_to_original_archive(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      src = Path(tmp) / 'paper.zip'
+      with zipfile.ZipFile(src, 'w') as archive:
+        archive.writestr('main.tex', 'New cleaned source.\n')
+      output = Path(tmp) / 'paper_arXiv'
+      output.mkdir()
+      (output / 'previous.tex').write_text('Old source')
+      result = subprocess.run(
+          [sys.executable, '-m', 'arxiv_latex_cleaner', str(src)],
+          capture_output=True, text=True, check=False, timeout=15,
+      )
+      self.assertEqual(result.returncode, 0, result.stderr)
+      self.assertEqual((output / 'main.tex').read_text(), 'New cleaned source.\n')
+      self.assertFalse((output / 'previous.tex').exists())
 
   def test_cli_cleans_project_directory(self):
     with tempfile.TemporaryDirectory() as tmp:
