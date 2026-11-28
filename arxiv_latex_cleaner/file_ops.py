@@ -432,6 +432,19 @@ def _add_root_tex_files(splits):
     if fn not in splits['tex_to_copy']:
       splits['tex_to_copy'].append(fn)
 
+def _files_in_directory(filenames, directory):
+  """Select files beneath a literal project-relative directory."""
+  if os.name == 'nt':
+    directory = directory.replace('\\\\', '/')
+  directory = posixpath.normpath(directory)
+  if directory == '..' or directory.startswith('../') or posixpath.isabs(directory):
+    return []
+  if directory == '.':
+    return list(filenames)
+  prefix = directory + '/'
+  return [filename for filename in filenames if filename.startswith(prefix)]
+
+
 def _split_all_files(parameters):
   """Splits the files into types or location to know what to do with them."""
   file_splits = {
@@ -482,15 +495,15 @@ def _split_all_files(parameters):
   )
 
   if parameters.get('use_external_tikz', None) is not None:
-    file_splits['external_tikz_figures'] = _keep_pattern(
-        file_splits['all'], [parameters['use_external_tikz']]
+    file_splits['external_tikz_figures'] = _files_in_directory(
+        file_splits['all'], parameters['use_external_tikz']
     )
   else:
     file_splits['external_tikz_figures'] = []
 
   if parameters.get('svg_inkscape', None) is not None:
-    file_splits['svg_inkscape'] = _keep_pattern(
-        file_splits['all'], [parameters['svg_inkscape']]
+    file_splits['svg_inkscape'] = _files_in_directory(
+        file_splits['all'], parameters['svg_inkscape']
     )
   else:
     file_splits['svg_inkscape'] = []

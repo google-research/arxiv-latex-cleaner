@@ -375,6 +375,74 @@ class FileHandlingAndMergeEdgeCasesTest(unittest.TestCase):
           splits['svg_inkscape'], ['svg-inkscape/diagram_svg-tex.pdf']
       )
 
+  def test_external_cache_paths_are_literal_project_directories(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      root = Path(tmp)
+      for name in (
+          'cache[1]/plot.pdf',
+          'cache[1]/nested/plot-tex.pdf_tex',
+          'cache1/plot.pdf',
+          'old/cache[1]/plot.pdf',
+          'cache[1]-backup/plot.pdf',
+      ):
+        filename = root / name
+        filename.parent.mkdir(parents=True, exist_ok=True)
+        filename.write_bytes(b'fixture')
+
+      params = self._base_params(root)
+      params['to_delete'] = []
+      params['figures_to_copy_if_referenced'] = [r'\.pdf$']
+      params['use_external_tikz'] = './cache[1]/'
+      params['svg_inkscape'] = 'cache[1]'
+      splits = cleaner._split_all_files(params)
+      for key in ('external_tikz_figures', 'svg_inkscape'):
+        self.assertCountEqual(
+            splits[key],
+            ['cache[1]/plot.pdf', 'cache[1]/nested/plot-tex.pdf_tex'],
+        )
+
+  def test_external_cache_directory_does_not_match_sibling_prefix(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      root = Path(tmp)
+      for name in ('cache/plot.pdf', 'cache-backup/plot.pdf',
+                   'nested/cache/plot.pdf', 'oldcache/plot.pdf'):
+        filename = root / name
+        filename.parent.mkdir(parents=True, exist_ok=True)
+        filename.write_bytes(b'fixture')
+      params = self._base_params(root)
+      params['to_delete'] = []
+      params['figures_to_copy_if_referenced'] = [r'\.pdf$']
+      params['use_external_tikz'] = 'cache'
+      params['svg_inkscape'] = './cache'
+      splits = cleaner._split_all_files(params)
+      for key in ('external_tikz_figures', 'svg_inkscape'):
+        self.assertEqual(splits[key], ['cache/plot.pdf'])
+
+  def test_tikz_replacement_uses_configured_cache_not_backup(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      src = Path(tmp) / 'paper'
+      src.mkdir()
+      for directory in ('cache', 'cache-backup'):
+        (src / directory).mkdir()
+        (src / directory / 'plot.pdf').write_bytes(b'%PDF-1.4\n')
+      (src / 'main.tex').write_text(
+          '\\tikzsetnextfilename{plot}\n'
+          '\\begin{tikzpicture}\n'
+          '\\node{original};\n'
+          '\\end{tikzpicture}\n',
+          encoding='utf-8',
+      )
+      params = self._base_params(src)
+      params['use_external_tikz'] = './cache/'
+      cleaner.run_arxiv_cleaner(params)
+      output = Path(str(src) + '_arXiv')
+      self.assertIn(
+          r'\includegraphics{cache/plot.pdf}',
+          (output / 'main.tex').read_text(),
+      )
+      self.assertTrue((output / 'cache/plot.pdf').is_file())
+      self.assertFalse((output / 'cache-backup/plot.pdf').exists())
+
   def test_end_to_end_png_to_jpg_verbose_rewrites_tex(self):
     with tempfile.TemporaryDirectory() as tmp:
       src = Path(tmp) / 'paper'
