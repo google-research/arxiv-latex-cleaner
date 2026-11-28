@@ -375,6 +375,32 @@ class FileHandlingAndMergeEdgeCasesTest(unittest.TestCase):
           splits['svg_inkscape'], ['svg-inkscape/diagram_svg-tex.pdf']
       )
 
+  def test_figure_and_external_cache_candidates_respect_deletion_filters(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      root = Path(tmp)
+      for name in (
+          'external/plot.pdf',
+          'external/plot-tex.pdf_tex',
+          '.claude/external/plot.pdf',
+          '.claude/external/plot-tex.pdf_tex',
+      ):
+        filename = root / name
+        filename.parent.mkdir(parents=True, exist_ok=True)
+        filename.write_bytes(b'fixture')
+
+      params = self._base_params(root)
+      params['to_delete'] = [r'(?:^|/)\.claude/']
+      params['figures_to_copy_if_referenced'] = [r'\.pdf$']
+      params['use_external_tikz'] = 'external'
+      params['svg_inkscape'] = 'external'
+      splits = cleaner._split_all_files(params)
+      self.assertEqual(splits['figures'], ['external/plot.pdf'])
+      for key in ('external_tikz_figures', 'svg_inkscape'):
+        self.assertCountEqual(
+            splits[key],
+            ['external/plot.pdf', 'external/plot-tex.pdf_tex'],
+        )
+
   def test_end_to_end_png_to_jpg_verbose_rewrites_tex(self):
     with tempfile.TemporaryDirectory() as tmp:
       src = Path(tmp) / 'paper'

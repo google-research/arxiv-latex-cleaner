@@ -1588,6 +1588,28 @@ class AgentFileTests(parameterized.TestCase):
     self.assertIn('CLAUDE.md', out_files)
     self.assertIn('AGENTS.md', out_files)
 
+  def test_referenced_agent_figures_follow_deletion_policy(self):
+    self._populate_input()
+    figures = ['.claude/plot.png', '.cursor/plot.pdf', 'figures/plot.png']
+    for name in figures:
+      full_path = path.join(self.in_path, name)
+      arxiv_latex_cleaner._create_dir_if_not_exists(path.dirname(full_path))
+      if name.endswith('.pdf'):
+        shutil.copyfile('test_data/tex/ext_tikz/test1.pdf', full_path)
+      else:
+        Image.new('RGB', (4, 3), 'red').save(full_path)
+    with open(path.join(self.in_path, 'main.tex'), 'w') as f:
+      for name in figures:
+        f.write(r'\includegraphics{' + name + '}\n')
+    out_files = self._run(keep_agent_files=False)
+    self.assertIn('figures/plot.png', out_files)
+    self.assertNotIn('.claude/plot.png', out_files)
+    self.assertNotIn('.cursor/plot.pdf', out_files)
+
+    out_files = self._run(keep_agent_files=True)
+    for name in figures:
+      self.assertIn(name, out_files)
+
   def tearDown(self):
     shutil.rmtree(self.in_path, ignore_errors=True)
     shutil.rmtree(self.out_path, ignore_errors=True)

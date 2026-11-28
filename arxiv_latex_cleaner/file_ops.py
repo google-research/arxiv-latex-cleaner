@@ -462,8 +462,15 @@ def _split_all_files(parameters):
       non_anc_not_in_root,
       parameters['to_delete'] + parameters['figures_to_copy_if_referenced'],
   )
+  # Deletion filters apply to figures as well as TeX and support files.
+  # Keep the unfiltered inventory for collision checks elsewhere.
+  allowed_files = _remove_pattern(file_splits['all'], parameters['to_delete'])
+  allowed_names = set(allowed_files)
   file_splits['figures'] = _keep_pattern(
-      file_splits['in_root'] + non_anc_not_in_root,
+      [
+          filename for filename in file_splits['in_root'] + non_anc_not_in_root
+          if filename in allowed_names
+      ],
       parameters['figures_to_copy_if_referenced'],
   )
 
@@ -483,14 +490,14 @@ def _split_all_files(parameters):
 
   if parameters.get('use_external_tikz', None) is not None:
     file_splits['external_tikz_figures'] = _keep_pattern(
-        file_splits['all'], [parameters['use_external_tikz']]
+        allowed_files, [parameters['use_external_tikz']]
     )
   else:
     file_splits['external_tikz_figures'] = []
 
   if parameters.get('svg_inkscape', None) is not None:
     file_splits['svg_inkscape'] = _keep_pattern(
-        file_splits['all'], [parameters['svg_inkscape']]
+        allowed_files, [parameters['svg_inkscape']]
     )
   else:
     file_splits['svg_inkscape'] = []
