@@ -140,7 +140,7 @@ class CommentsAndStrippingEdgeCasesTest(unittest.TestCase):
     )
 
 
-class ImageAndPdfProcessingTest(unittest.TestCase):
+class ImageAndPdfProcessingTest(parameterized.TestCase):
 
   def test_resize_corrupt_image_falls_back_to_copy(self):
     with tempfile.TemporaryDirectory() as tmp:
@@ -166,6 +166,36 @@ class ImageAndPdfProcessingTest(unittest.TestCase):
           (dst / 'corrupt.png').read_bytes(), b'not a valid png image'
       )
       self.assertTrue(any('Failed to process image' in m for m in logs.output))
+
+  @parameterized.named_parameters(
+      ('tall_png', (1, 1000), (1, 100), 'png'),
+      ('wide_png', (1000, 1), (100, 1), 'png'),
+      ('tall_jpeg', (2, 1000), (1, 100), 'jpg'),
+      ('wide_jpeg', (1000, 2), (100, 1), 'jpeg'),
+      ('ordinary_png', (1000, 500), (100, 50), 'png'),
+  )
+  def test_resize_keeps_each_dimension_positive(self, size, expected, ext):
+    with tempfile.TemporaryDirectory() as tmp:
+      src = Path(tmp) / 'src'
+      dst = Path(tmp) / 'dst'
+      src.mkdir()
+      dst.mkdir()
+      filename = 'figure.' + ext
+      Image.new('RGB', size, color=(40, 80, 120)).save(src / filename)
+
+      result = cleaner._resize_and_copy_figure(
+          filename=filename,
+          origin_folder=str(src),
+          destination_folder=str(dst),
+          resize_image=True,
+          image_size=100,
+          compress_pdf=False,
+          pdf_resolution=150,
+      )
+
+      self.assertEqual(result, filename)
+      with Image.open(dst / filename) as figure:
+        self.assertEqual(figure.size, expected)
 
   def test_png_to_jpg_corrupt_png_falls_back_to_copy(self):
     with tempfile.TemporaryDirectory() as tmp:

@@ -116,7 +116,10 @@ def _resize_and_copy_figure(
       with Image.open(src_path) as im:
         if max(im.size) > image_size:
           im = im.resize(
-              tuple(int(x * float(image_size) / max(im.size)) for x in im.size),
+              tuple(
+                  max(1, int(x * float(image_size) / max(im.size)))
+                  for x in im.size
+              ),
               Image.Resampling.LANCZOS,
           )
         if ext in ('.jpg', '.jpeg'):
