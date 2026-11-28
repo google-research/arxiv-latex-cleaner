@@ -668,8 +668,15 @@ def _replace_tikzpictures(content, figures):
     else:
       return matchobj.group(0)
 
+  # An externalized picture is either a complete tikzpicture environment
+  # or an immediately following input. Do not let an input within the
+  # picture terminate the environment match, or consume unrelated prose.
   content = regex.sub(
-      r'\\tikzsetnextfilename{[\s\S]*?(:?\\end{tikzpicture}|\\input{\S*?})', get_figure, content
+      r'\\tikzsetnextfilename\{[^{}]*\}(?:\s|%[^\n]*\n)*'
+      r'(?:\\begin\{tikzpicture\}[\s\S]*?\\end\{tikzpicture\}'
+      r'|\\input\s*\{[^{}\s]*\})',
+      get_figure,
+      content,
   )
 
   return content
