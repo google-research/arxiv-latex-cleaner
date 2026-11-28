@@ -113,6 +113,11 @@ arXiv enforces a 50 MB submission limit. To help stay under it, the cleaner:
 *   Removes unused images (not referenced in any kept `.tex` file).
     Referenced EPS figures and their existing `*-eps-converted-to.pdf`
     companions are preserved; the cleaner does not generate EPS conversions.
+    Literal project-relative `\graphicspath` declarations are considered
+    across the kept sources, including quoted figure names and omitted
+    extensions. To avoid breaking indirect or ambiguous filename references,
+    such PNG figures retain their original format even with
+    `--convert_png_to_jpg`. Dynamic LaTeX search paths are not evaluated.
 *   Optionally resizes images to `--im_size` pixels (longest side), with
     per-file overrides via `--images_allowlist`.
 *   Optionally compresses `.pdf` figures using Ghostscript (Linux and macOS

@@ -17,6 +17,7 @@
 import collections
 import logging
 import os
+import posixpath
 import shutil
 import subprocess
 
@@ -24,6 +25,7 @@ from PIL import Image
 import regex
 
 from . import file_ops
+from . import tex_cleaning
 
 _create_dir_if_not_exists = file_ops._create_dir_if_not_exists
 _keep_only_referenced = file_ops._keep_only_referenced
@@ -295,6 +297,87 @@ def _find_parent_relative_figures(figures, tex_contents, tex_files):
             referenced.add(figure)
   return referenced
 
+def _find_graphicspath_figures(
+    figures, tex_contents, tex_files, verbatim_environments=()
+):
+  r"""Find figures referenced through literal project-relative \graphicspath.
+
+  Collect paths across kept sources, including a preamble in another file.
+  Since this is static analysis rather than a TeX interpreter, retain every
+  possible match instead of guessing the active search path or scope.
+  """
+  environments = list(tex_cleaning.VERBATIM_ENVIRONMENTS) + list(
+      verbatim_environments
+  )
+  pattern = regex.compile(
+      r'\\verb\*?(?P<delimiter>[^\sA-Za-z]).*?(?P=delimiter)'
+      r'|\\graphicspath\s*\{(?P<paths>(?:\s*\{[^{}]*\})+\s*)\}'
+      r'|\\includegraphics\*?\s*(?:\[[^\]]*\]\s*)?'
+      r'\{(?P<target>[^{}]+)\}'
+      r'|\\(?:[A-Za-z@]+|[^\n])'
+  )
+
+  def normalize(path):
+    path = path.strip()
+    if '\\' in path or ':' in path or '%' in path or posixpath.isabs(path):
+      return None
+    path = posixpath.normpath(path)
+    if path == '..' or path.startswith('../'):
+      return None
+    return path
+
+  directories = set()
+  targets = set()
+  for filename in tex_files:
+    content = tex_contents[filename]
+    if not isinstance(content, str):
+      content = '\n'.join(content)
+    protected = list(
+        tex_cleaning._find_verbatim_environments(content, environments)
+    )
+    for match in pattern.finditer(content):
+      if (
+          tex_cleaning._is_commented_out(content, match.start())
+          or any(env.start() <= match.start() < env.end() for env in protected)
+      ):
+        continue
+      if match.group('paths') is not None:
+        for path in regex.findall(r'\{([^{}]*)\}', match.group('paths')):
+          directory = normalize(path)
+          if directory is not None:
+            directories.add(directory)
+      elif match.group('target') is not None:
+        target = match.group('target').strip()
+        if target.startswith('"') and target.endswith('"'):
+          target = target[1:-1]
+        if target and not posixpath.isabs(target):
+          targets.add(target)
+
+  if not directories:
+    return set()
+
+  by_path = collections.defaultdict(set)
+  for figure in figures:
+    by_path[figure.casefold()].add(figure)
+    by_path[posixpath.splitext(figure)[0].casefold()].add(figure)
+
+  def candidates(path):
+    path = normalize(path)
+    return by_path.get(path.casefold(), set()) if path is not None else set()
+
+  referenced = set()
+  for target in targets:
+    indirect = set()
+    for directory in directories:
+      indirect.update(candidates(posixpath.join(directory, target)))
+    if indirect:
+      referenced.update(indirect)
+      # Keep any root-level alternative too, without choosing a TeX-specific
+      # extension or directory precedence.
+      referenced.update(candidates(target))
+  return referenced
+
+
 def _resize_and_copy_figures_if_referenced(
     parameters, contents, splits, tex_contents=None
 ):
@@ -313,12 +396,18 @@ def _resize_and_copy_figures_if_referenced(
     referenced = set(
         _keep_only_referenced(splits['figures'], contents, strict=False)
     )
+    graphicspath_figures = set()
     if tex_contents is not None:
         referenced.update(
             _find_parent_relative_figures(
                 splits['figures'], tex_contents, splits['tex_to_copy']
             )
         )
+        graphicspath_figures = _find_graphicspath_figures(
+            splits['figures'], tex_contents, splits['tex_to_copy'],
+            parameters.get('verbatim_environments', []),
+        )
+        referenced.update(graphicspath_figures)
 
     # pdfLaTeX may use a PDF generated from an EPS figure by epstopdf.
     # Preserve existing conversions alongside their referenced EPS source,
@@ -333,6 +422,18 @@ def _resize_and_copy_figures_if_referenced(
     for image_file in splits['figures']:
         if image_file not in referenced:
             continue
+        convert_to_jpg = parameters.get('convert_png_to_jpg', False)
+        if (
+            convert_to_jpg
+            and image_file in graphicspath_figures
+            and image_file.lower().endswith('.png')
+        ):
+            # Indirect references cannot safely be rewritten by the existing
+            # full-path renamer when multiple search paths can resolve them.
+            logging.info(
+                'Keeping PNG format for graphics-path figure %s', image_file
+            )
+            convert_to_jpg = False
         actual_output_filename = _resize_and_copy_figure(
             filename=image_file,
             origin_folder=parameters['input_folder'],
@@ -341,7 +442,7 @@ def _resize_and_copy_figures_if_referenced(
             image_size=image_size[image_file],
             compress_pdf=parameters['compress_pdf'],
             pdf_resolution=pdf_resolution[image_file],
-            convert_png_to_jpg=parameters.get('convert_png_to_jpg', False),
+            convert_png_to_jpg=convert_to_jpg,
             png_quality=parameters.get('png_quality', 50),
             png_size_threshold=parameters.get('png_size_threshold', 0.5),
             verbose=parameters.get('verbose', False)
