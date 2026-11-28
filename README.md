@@ -111,6 +111,11 @@ arXiv enforces a 50 MB submission limit. To help stay under it, the cleaner:
     their source files are retained at their original paths. Dynamic paths
     assembled with macros are not resolved.
 *   Removes unused images (not referenced in any kept `.tex` file).
+    Literal project-relative `\graphicspath` declarations are considered
+    across the kept sources, including quoted figure names and omitted
+    extensions. To avoid breaking indirect or ambiguous filename references,
+    such PNG figures retain their original format even with
+    `--convert_png_to_jpg`. Dynamic LaTeX search paths are not evaluated.
 *   Optionally resizes images to `--im_size` pixels (longest side), with
     per-file overrides via `--images_allowlist`.
 *   Optionally compresses `.pdf` figures using Ghostscript (Linux and macOS
