@@ -111,11 +111,7 @@ def run_arxiv_cleaner(parameters):
   parameters.update({
       'to_delete': files_to_delete,
       'figures_to_copy_if_referenced': [
-          r'\.png$',
-          r'\.jpg$',
-          r'\.jpeg$',
-          r'\.pdf$',
-          r'\.eps$',
+          r'(?i:\.(?:png|jpe?g|pdf|eps))$',
       ],
   })
 
