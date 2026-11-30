@@ -773,14 +773,17 @@ def _find_and_replace_patterns(content, patterns_and_insertions):
     description = pattern_and_insertion['description']
     logging.info('Processing pattern: %s.', description)
     p = regex.compile(pattern)
-    m = p.search(content)
-    while m is not None:
-      local_insertion = insertion.format(**m.groupdict())
+
+    def replace_match(match):
+      local_insertion = insertion.format(**match.groupdict())
       if pattern_and_insertion.get('strip_whitespace', True):
         local_insertion = strip_whitespace(local_insertion)
-      logging.info(f'Found {content[m.start():m.end()]:<70}')
-      logging.info(f'Replacing with {local_insertion:<30}')
-      content = content[: m.start()] + local_insertion + content[m.end() :]
-      m = p.search(content)
+      logging.info('Found %-70s', match[0])
+      logging.info('Replacing with %-30s', local_insertion)
+      return local_insertion
+
+    # Each rule sees the previous rule's output, but does not repeatedly
+    # process its own inserted text. This also handles zero-width matches.
+    content = p.sub(replace_match, content)
     logging.info('Finished pattern: %s.', description)
   return content
