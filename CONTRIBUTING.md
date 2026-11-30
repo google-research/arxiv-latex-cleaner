@@ -22,6 +22,27 @@ use GitHub pull requests for this purpose. Consult
 [GitHub Help](https://help.github.com/articles/about-pull-requests/) for more
 information on using pull requests.
 
+## Pull Request Guidelines
+
+This repository is maintained in spare time, so please help keep review load
+manageable:
+
+*   **Limit concurrent PRs:** Please keep at most **1–2 open pull requests at a
+    time** and wait for review before opening additional ones. Bulk submissions
+    may be closed without review.
+*   **Focus on real-world issues:** Prefer fixing open, user-reported bugs or
+    agreed-upon enhancements over speculative edge-case sweeps that add
+    significant complexity for rare inputs. For larger changes or new flags,
+    open an issue to discuss scope first.
+*   **AI-assisted contributions:** If you use AI tools to write or test a PR,
+    please disclose it in the PR description and personally review, understand,
+    and verify every line you submit. Automated PR farming is not welcome.
+*   **Tests:** Keep changes focused and run the test suite locally before
+    submitting:
+    ```bash
+    python -m unittest discover -s arxiv_latex_cleaner/tests -p "*_test.py" -v
+    ```
+
 ## Community Guidelines
 
 This project follows
