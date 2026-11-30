@@ -116,9 +116,8 @@ def run_arxiv_cleaner(parameters):
   })
 
   logging.info('Collecting file structure.')
-  parameters['output_folder'] = _create_out_folder(parameters['input_folder'])
-
-  from_zip = parameters['input_folder'].endswith('.zip')
+  original_input = parameters['input_folder']
+  from_zip = original_input.endswith('.zip')
   tempdir_context = (
       tempfile.TemporaryDirectory() if from_zip else contextlib.suppress()
   )
@@ -144,6 +143,11 @@ def run_arxiv_cleaner(parameters):
     tex_contents = _read_all_tex_contents(
         splits['tex_in_root'] + splits['tex_not_in_root'], parameters
     )
+
+    # Keep any previous output until extraction, file discovery and reading
+    # the input sources have succeeded. Use the original archive path rather
+    # than its temporary extraction directory for the output name.
+    parameters['output_folder'] = _create_out_folder(original_input)
 
     for tex_file in tex_contents:
       logging.info('Removing comments in file %s.', tex_file)
