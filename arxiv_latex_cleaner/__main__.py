@@ -330,8 +330,12 @@ def parse_arguments(argv=None):
   # those defaults erase values explicitly specified in the config file.
   defaults_with_config = dict(args)
   defaults_with_config.update(config_params)
+  # Values absent from YAML are already present in defaults_with_config.
+  # Merging them again would append CLI list entries to themselves.
   overrides = {
-      key: args[key] for key in explicitly_supplied if key in args
+      key: args[key]
+      for key in explicitly_supplied
+      if key in args and key in config_params
   }
   final_args = merge_args_into_config(overrides, defaults_with_config)
   final_args.pop('config', None)

@@ -156,6 +156,43 @@ class ConfigPrecedenceTest(unittest.TestCase):
         ['from_cli', 'from_yaml'],
     )
 
+  def test_cli_list_absent_from_yaml_is_not_duplicated(self):
+    options = self._write_config(keep_bib=True)
+    result = self._args(
+        *options, '--commands_to_delete', 'todo', 'note',
+        '--environments_to_delete', 'draft',
+        '--verbatim_environments', 'code',
+        '--if_exceptions', 'ifcustom',
+        '--commands_only_to_delete', 'added',
+    )
+    for name, expected in (
+        ('commands_to_delete', ['todo', 'note']),
+        ('environments_to_delete', ['draft']),
+        ('verbatim_environments', ['code']),
+        ('if_exceptions', ['ifcustom']),
+        ('commands_only_to_delete', ['added']),
+    ):
+      self.assertEqual(result[name], expected, name)
+
+  def test_cli_list_with_empty_yaml_mapping(self):
+    result = self._args(
+        *self._write_config(), '--commands_to_delete', 'todo'
+    )
+    self.assertEqual(result['commands_to_delete'], ['todo'])
+
+  def test_cli_list_with_mixed_yaml_settings(self):
+    options = self._write_config(
+        commands_to_delete=['from_yaml'], environments_to_delete=[]
+    )
+    result = self._args(
+        *options, '--commands_to_delete', 'from_cli',
+        '--environments_to_delete', 'draft',
+        '--commands_only_to_delete', 'added',
+    )
+    self.assertEqual(result['commands_to_delete'], ['from_cli', 'from_yaml'])
+    self.assertEqual(result['environments_to_delete'], ['draft'])
+    self.assertEqual(result['commands_only_to_delete'], ['added'])
+
   def test_cli_dict_merges_with_yaml_entries(self):
     options = self._write_config(images_allowlist={'y.png': 600})
     result = self._args(*options, '--images_allowlist', '{"x.png": 300}')
