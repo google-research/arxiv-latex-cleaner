@@ -400,20 +400,57 @@ def _find_imported_tex_files(contents, root_files):
   return imported
 
 
+# Arguments of these commands name packages, classes or bibliographies, not
+# TeX files, e.g. \usepackage{neurips_2026} must not keep neurips_2026.tex.
+_NON_TEX_REFERENCE = regex.compile(
+    r'\\(?:usepackage|RequirePackage|documentclass|LoadClass|'
+    r'bibliography|bibliographystyle)\s*(?:\[[^\]]*\])?\s*\{[^}]*\}'
+)
+
+
+def _joined(content):
+  return content if isinstance(content, str) else '\n'.join(content)
+
+
+def _root_tex_entry_points(contents, tex_in_root):
+  r"""Returns the root TeX files that are standalone documents.
+
+  A root file is a document if it has a \documentclass outside comments
+  (comments are removed before this is called). If no root file declares
+  one, e.g. a plain TeX project, all root TeX files are treated as documents.
+  """
+  documents = [
+      fn
+      for fn in tex_in_root
+      if regex.search(
+          r'\\documentclass(?![A-Za-z])', _joined(contents.get(fn, ''))
+      )
+  ]
+  return documents or list(tex_in_root)
+
+
 def _keep_only_referenced_tex(contents, splits):
   """Returns the filenames referenced from the tex files themselves.
 
-  It needs various iterations in case one file is referenced from an
-  unreferenced file.
+  Root TeX files that are not documents (no \\documentclass) are only kept if
+  another kept file references them. It needs various iterations in case one
+  file is referenced from an unreferenced file.
   """
-  imported = _find_imported_tex_files(contents, splits['tex_in_root'])
+  entry_points = _root_tex_entry_points(contents, splits['tex_in_root'])
+  splits['tex_entry_points'] = entry_points
+  imported = _find_imported_tex_files(contents, entry_points)
+  searchable = {
+      fn: _NON_TEX_REFERENCE.sub('', _joined(contents[fn]))
+      for fn in splits['tex_in_root'] + splits['tex_not_in_root']
+  }
   old_referenced = set(splits['tex_in_root'] + splits['tex_not_in_root'])
   while True:
-    referenced = set(splits['tex_in_root']) | imported
+    referenced = set(entry_points) | imported
     for fn in old_referenced:
       for fn2 in old_referenced:
-        if regex.search(
-            r'(' + os.path.splitext(fn)[0] + r'[.}])', '\n'.join(contents[fn2])
+        if fn2 != fn and regex.search(
+            r'(' + os.path.splitext(fn)[0] + r'[.}])',
+            searchable[fn2],
         ):
           referenced.add(fn)
 
@@ -424,11 +461,10 @@ def _keep_only_referenced_tex(contents, splits):
     old_referenced = referenced.copy()
 
 def _add_root_tex_files(splits):
-  # TODO: Check auto-ignore marker in root to detect the main file. Then check
-  #  there is only one non-referenced TeX in root.
-
-  # Forces the TeX in root to be copied, even if they are not referenced.
-  for fn in splits['tex_in_root']:
+  # Forces the root documents to be copied, even if they are not referenced.
+  # Other root TeX files are only kept if referenced (see
+  # _keep_only_referenced_tex).
+  for fn in splits.get('tex_entry_points', splits['tex_in_root']):
     if fn not in splits['tex_to_copy']:
       splits['tex_to_copy'].append(fn)
 

@@ -105,8 +105,10 @@ python -m arxiv_latex_cleaner --help
 
 arXiv enforces a 50 MB submission limit. To help stay under it, the cleaner:
 
-*   Removes unused `.tex` files (files not in the root and not included by any
-    other `.tex` file).
+*   Removes unused `.tex` files: files not included by any other kept `.tex`
+    file, except root files with a `\documentclass` (the documents themselves).
+    This drops leftovers such as notes or a conference kit's sample `.tex`.
+    If no root file has a `\documentclass`, all root `.tex` files are kept.
     Literal import-package references (including nested `\subimport`) and
     their source files are retained at their original paths. Dynamic paths
     assembled with macros are not resolved.
