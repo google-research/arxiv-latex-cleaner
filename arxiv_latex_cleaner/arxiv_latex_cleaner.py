@@ -175,11 +175,10 @@ def run_arxiv_cleaner(parameters):
 
     if parameters.get('merge_tex_files', False):
       full_contents = {fn: '\n'.join(tex_contents[fn]) for fn in tex_contents}
-      imported_files = _find_imported_tex_files(
-          full_contents, splits['tex_in_root']
-      )
+      entry_points = splits.get('tex_entry_points', splits['tex_in_root'])
+      imported_files = _find_imported_tex_files(full_contents, entry_points)
       merged_files = set()
-      for tex_file in splits['tex_in_root']:
+      for tex_file in entry_points:
         logging.info('Merging referenced TeX files into file %s.', tex_file)
         tex_contents[tex_file] = _merge_tex_files(
             tex_file, full_contents, merged_files
