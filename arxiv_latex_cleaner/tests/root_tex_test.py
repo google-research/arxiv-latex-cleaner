@@ -126,6 +126,35 @@ class RootTexTest(unittest.TestCase):
     for name in ('notes.tex', 'scratch.tex', 'intro.tex'):
       self.assertFalse(self._kept(name), name)
 
+  def test_merge_keeps_endinput_file_and_its_shared_dependency(self):
+    for command in ('input', 'include'):
+      with self.subTest(command=command):
+        self._write(
+            'main.tex',
+            _MAIN % (
+                f'Before the child.\n\\{command}{{section}}\n'
+                'After the child.\n\\input{parts/shared}'
+            ),
+        )
+        self._write(
+            'section.tex',
+            'Included section.\n\\input{parts/shared}\n\\endinput\n'
+            'Ignored tail.\n',
+        )
+        self._write('parts/shared.tex', 'Shared text.\n')
+
+        self._run('--merge_tex_files')
+
+        main = (self.output / 'main.tex').read_text(encoding='utf-8')
+        self.assertIn(f'\\{command}{{section}}', main)
+        self.assertIn('After the child.', main)
+        self.assertIn('Shared text.', main)
+        self.assertNotIn(r'\endinput', main)
+        section = (self.output / 'section.tex').read_text(encoding='utf-8')
+        self.assertIn(r'\input{parts/shared}', section)
+        self.assertIn(r'\endinput', section)
+        self.assertTrue(self._kept('parts/shared.tex'))
+
   def test_all_root_tex_kept_when_none_declares_documentclass(self):
     self._write('paper.tex', 'Plain TeX\n\\bye\n')
     self._write('other.tex', 'Other plain TeX\n\\bye\n')
