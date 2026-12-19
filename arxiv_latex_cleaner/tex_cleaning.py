@@ -696,7 +696,9 @@ def _replace_includesvg(content, svg_inkscape_files):
 
   return content
 
-def _merge_tex_files(filename, tex_contents, merged_files=None):
+def _merge_tex_files(
+    filename, tex_contents, merged_files=None, *, retained_files=None
+):
   """Returns the contents of 'filename' with the referenced files merged in.
 
   Replaces the '\\input{*}' and '\\include{*}' commands with the contents of
@@ -704,8 +706,9 @@ def _merge_tex_files(filename, tex_contents, merged_files=None):
   replaced together with the implicit '\\clearpage' before and after the file
   contents, as in 'latexpand'. A command is only replaced if the referenced
   file is a key of 'tex_contents'; the '.tex' extension may be omitted in the
-  command. Unknown and circular references are left untouched. The names of
-  the replaced files are added to the set 'merged_files'.
+  command. Unknown and circular references are left untouched. Files with an
+  \\endinput token keep their file boundary and are added to 'retained_files'.
+  The names of the replaced files are added to 'merged_files'.
   """
   if merged_files is None:
     merged_files = set()
@@ -718,6 +721,11 @@ def _merge_tex_files(filename, tex_contents, merged_files=None):
       if input_filename not in tex_contents:
         input_filename += '.tex'
       if input_filename not in tex_contents or input_filename in open_files:
+        return match.group(0)
+      # Inlining this token could stop TeX from reading the parent file.
+      if regex.search(r'\\endinput(?![A-Za-z])', tex_contents[input_filename]):
+        if retained_files is not None:
+          retained_files.add(input_filename)
         return match.group(0)
       merged_files.add(input_filename)
       merged_content = merge_file(
