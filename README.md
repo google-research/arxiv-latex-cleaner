@@ -139,7 +139,8 @@ structure, similar to [`latexpand`](https://ctan.org/pkg/latexpand). With
 
 *   Recursively replaces `\input{...}` and `\include{...}` commands in root
     `.tex` files with the contents of the referenced files and omits the merged
-    files from the output folder.
+    files from the output folder. Files containing an `\endinput` token stay
+    separate so it stops reading only that file.
 *   Replaces `\include{...}` together with its implicit `\clearpage` commands so
     the compiled document remains unchanged.
 *   Applies all other cleaning steps as usual to the merged output. Note that

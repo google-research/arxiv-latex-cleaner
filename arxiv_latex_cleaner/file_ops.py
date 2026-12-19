@@ -319,12 +319,13 @@ def _keep_only_referenced(filenames, contents, strict=False):
       if _search_reference(fn, contents, strict) is not None
   ]
 
-def _find_imported_tex_files(contents, root_files):
+def _find_imported_tex_files(contents, root_files, *, retained_files=()):
   r"""Find literal import-package references and dependencies in their context.
 
   An \import directory is relative to the project root, while \subimport
   extends the active import directory. Keep the source files at their original
-  paths; macro-generated paths are not resolved.
+  paths; macro-generated paths are not resolved. Explicitly retained files
+  also keep their input dependencies at their original paths.
   """
   gap = r'(?:\s|%[^\n]*\n)*'
   imports = (
@@ -366,8 +367,9 @@ def _find_imported_tex_files(contents, root_files):
     )
 
   pending = [(filename, '', False) for filename in root_files]
+  pending.extend((filename, '', True) for filename in retained_files)
   visited = set()
-  imported = set()
+  imported = set(retained_files)
   while pending:
     filename, prefix, in_import = pending.pop()
     state = (filename, prefix, in_import)
