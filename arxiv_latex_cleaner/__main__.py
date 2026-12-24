@@ -136,6 +136,17 @@ PARSER.add_argument(
 )
 
 PARSER.add_argument(
+    "--flatten",
+    action="store_true",
+    help=(
+        "Move the files in subfolders to the root of the output folder and "
+        "update their references, e.g. figures/plot.pdf becomes "
+        "figures_plot.pdf. Files with references that cannot be updated "
+        "safely stay in place."
+    ),
+)
+
+PARSER.add_argument(
     "--commands_to_delete",
     nargs="+",
     default=[],
