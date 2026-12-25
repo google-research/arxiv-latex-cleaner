@@ -65,6 +65,7 @@ from .tex_cleaning import (
     _freeze_today,
     _freeze_minted_cache,
 )
+from .flattening import _flatten_output_folder
 from .image_processing import (
     _convert_image_to_rgb,
     _resize_and_copy_figure,
@@ -269,6 +270,13 @@ def run_arxiv_cleaner(parameters):
       logging.info(
           'Updated %d image references and re-wrote tex files.',
           len(filename_changes),
+      )
+
+    if parameters.get('flatten', False):
+      logging.info('Moving files to the root of the output folder.')
+      _flatten_output_folder(
+          parameters['output_folder'],
+          parameters.get('verbatim_environments', []),
       )
 
 def merge_args_into_config(args, config_params):

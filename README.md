@@ -146,6 +146,19 @@ structure, similar to [`latexpand`](https://ctan.org/pkg/latexpand). With
 *   Applies all other cleaning steps as usual to the merged output. Note that
     `\includeonly` is not supported.
 
+### Moving files out of subfolders
+
+Some submission systems do not accept subfolders. With `--flatten`, the tool:
+
+*   Moves the files in subfolders to the root of the output folder, so
+    `figures/plot.pdf` becomes `figures_plot.pdf`, and updates commands such as
+    `\input`, `\includegraphics` and `\usepackage` to match.
+*   Leaves a file in its subfolder if it cannot update every reference to it,
+    for example a path inside a custom macro, or if two files would end up with
+    the same name. Run with `--verbose` to list these files.
+*   Leaves unreferenced files and the `anc` folder in place, and does not move
+    anything in projects that use the `import` or `subfiles` packages.
+
 ### TikZ picture source code concealment
 
 To avoid uploading `tikzpicture` source code or raw simulation data,
@@ -245,7 +258,7 @@ usage: arxiv_latex_cleaner@v1.4.5 [-h] [--resize_images] [--im_size IM_SIZE]
                                    [--keep_bib] [--keep_agent_files]
                                    [--merge_tex_files] [--freeze_today DATE]
                                    [--freeze_minted_cache CACHE_DIR]
-                                   [--accept_trackchanges]
+                                   [--accept_trackchanges] [--flatten]
                                    [--commands_to_delete COMMANDS_TO_DELETE [COMMANDS_TO_DELETE ...]]
                                    [--commands_only_to_delete COMMANDS_ONLY_TO_DELETE [COMMANDS_ONLY_TO_DELETE ...]]
                                    [--environments_to_delete ENVIRONMENTS_TO_DELETE [ENVIRONMENTS_TO_DELETE ...]]
@@ -303,6 +316,11 @@ options:
                         implicit \clearpage commands. The merged files are not
                         copied to the output folder. Note that \includeonly is
                         not supported.
+  --flatten             Move the files in subfolders to the root of the output
+                        folder and update their references, e.g.
+                        figures/plot.pdf becomes figures_plot.pdf. Files with
+                        references that cannot be updated safely stay in
+                        place.
   --commands_to_delete COMMANDS_TO_DELETE [COMMANDS_TO_DELETE ...]
                         LaTeX commands that will be deleted. Useful for e.g.
                         user-defined \todo commands. For example, to delete
